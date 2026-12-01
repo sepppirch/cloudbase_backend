@@ -671,8 +671,8 @@
                             onchange="pgAutoToggled('YawDamping')" style="box-shadow:none;"> class default</label></span>
                 <span class="pgvalue" id="pgYawDampingVal"></span>
             </div>
-            <input type="range" id="pgYawDamping" min="-10" max="10" step="0.005" value="0.07" oninput="pgChanged()">
-            <div class="pghint">Low = turns faster and tighter &middot; high = calm, resists turning</div>
+            <input type="range" id="pgYawDamping" min="-0.3" max="0" step="0.005" value="-0.07" oninput="pgChanged()">
+            <div class="pghint">Closer to 0 = turns faster and tighter &middot; more negative = calm, resists turning</div>
         </div>
 
         <div class="pgrow">
@@ -682,8 +682,8 @@
                             onchange="pgAutoToggled('RollDamping')" style="box-shadow:none;"> class default</label></span>
                 <span class="pgvalue" id="pgRollDampingVal"></span>
             </div>
-            <input type="range" id="pgRollDamping" min="-10" max="10" step="0.01" value="0.2" oninput="pgChanged()">
-            <div class="pghint">Low = rolls into turns quickly, more pendulum swing &middot; high = slow, steady roll</div>
+            <input type="range" id="pgRollDamping" min="-1" max="0" step="0.01" value="-0.2" oninput="pgChanged()">
+            <div class="pghint">Closer to 0 = rolls into turns quickly, more pendulum swing &middot; more negative = slow, steady roll</div>
         </div>
 
         <div class="pgrow">
@@ -693,8 +693,8 @@
                             onchange="pgAutoToggled('PitchDamping')" style="box-shadow:none;"> class default</label></span>
                 <span class="pgvalue" id="pgPitchDampingVal"></span>
             </div>
-            <input type="range" id="pgPitchDamping" min="-10" max="10" step="0.5" value="10" oninput="pgChanged()">
-            <div class="pghint">Low = surges and dives more, needs active flying &middot; high = settles quickly</div>
+            <input type="range" id="pgPitchDamping" min="-30" max="0" step="0.5" value="-10" oninput="pgChanged()">
+            <div class="pghint">Closer to 0 = surges and dives more, needs active flying &middot; more negative = settles quickly</div>
         </div>
 
         <div class="pghint" id="pgLoading"></div>
@@ -1450,19 +1450,19 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     // ---------------- Paraglider setup ----------------
     // Keys match the fields of FParagliderParams so Unreal can read them directly.
-    // 0 for AspectRatio / BrakeCurve / the damping values = use the wing class value.
+    // Fields with a "class default" tick box are sent with the class value while ticked, plus <Field>Auto: true.
     const PG_DEFAULTS = { Name: "My wing", WingClass: "EN_B", PilotWeightKg: 90, WingAreaM2: 28, AspectRatio: 0, LineLengthM: 7.2, WingMassKg: 5, BrakeCurve: 0, YawDamping: 0, RollDamping: 0, PitchDamping: 0 };
     const SQUARED = String.fromCharCode(178); // superscript 2, kept ASCII-safe because the page declares no charset
     const PG_UNITS = { PilotWeightKg: " kg", WingAreaM2: " m" + SQUARED, LineLengthM: " m", WingMassKg: " kg" };
     const PG_PLAIN = ["PilotWeightKg", "WingAreaM2", "LineLengthM", "WingMassKg"];
-    // Sliders with a "class default" tick box. The damping values are shown as a positive strength
-    // but sent negative, like the derivatives they set (Yaw = CnR, Roll = ClP, Pitch = CmQ).
+    // Sliders with a "class default" tick box. The damping values are shown and sent as the (negative)
+    // derivatives they set: Yaw = CnR, Roll = ClP, Pitch = CmQ.
     const PG_AUTO = {
         AspectRatio: { digits: 1, sign: 1 },
         BrakeCurve: { digits: 2, sign: 1 },
-        YawDamping: { digits: 3, sign: -1 },
-        RollDamping: { digits: 2, sign: -1 },
-        PitchDamping: { digits: 1, sign: -1 }
+        YawDamping: { digits: 3, sign: 1 },
+        RollDamping: { digits: 2, sign: 1 },
+        PitchDamping: { digits: 1, sign: 1 }
     };
     // Full class data (FParagliderClassData). Must match ClassPreset() in ParagliderFlightModel.cpp.
     function pgPreset(trim, accel, stall, ar, cd0, sharp, collapse, cmq, clp, cnr, recovery, brake) {
@@ -1478,11 +1478,11 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         EN_C: pgPreset(38, 55, 22, 6.2, 0.018, 0.6, -1.0, -8, -0.15, -0.055, 0.3, 1.45),
         EN_D: pgPreset(39, 60, 23, 6.9, 0.015, 0.5, -0.5, -6, -0.12, -0.045, 0.25, 1.6)
     };
-    // What the "class default" sliders show for a class (damping as positive strength)
+    // What the "class default" sliders show for a class
     function pgDisplayValues(c) {
         return {
             AspectRatio: c.TypicalAspectRatio, BrakeCurve: c.BrakeCurve,
-            YawDamping: -c.YawDamping, RollDamping: -c.RollDamping, PitchDamping: -c.PitchDamping
+            YawDamping: c.YawDamping, RollDamping: c.RollDamping, PitchDamping: c.PitchDamping
         };
     }
     const PG_CLASS = {};
@@ -1585,7 +1585,10 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         }
         for (const key in PG_AUTO) {
             const auto = document.getElementById("pg" + key + "Auto").checked;
-            p[key] = auto ? 0 : PG_AUTO[key].sign * parseFloat(document.getElementById("pg" + key).value);
+            // Always send a real value: the class value while "class default" is ticked
+            const shown = auto ? pgClassValues()[key] : parseFloat(document.getElementById("pg" + key).value);
+            p[key] = PG_AUTO[key].sign * shown;
+            p[key + "Auto"] = auto; // remembers the tick box for saved wings; not a FParagliderParams field
         }
         for (const a of PG_ADVANCED) {
             p[a[0]] = parseFloat(document.getElementById("pg" + a[0]).value);
@@ -1611,7 +1614,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             document.getElementById("pg" + key).value = p[key];
         }
         for (const key in PG_AUTO) {
-            const auto = !p[key];
+            // Wings saved before the "...Auto" flags existed used 0 for "class default"
+            const auto = (typeof p[key + "Auto"] === "boolean") ? p[key + "Auto"] : !p[key];
             document.getElementById("pg" + key + "Auto").checked = auto;
             document.getElementById("pg" + key).value = auto ? pgClassValues()[key] : PG_AUTO[key].sign * p[key];
         }

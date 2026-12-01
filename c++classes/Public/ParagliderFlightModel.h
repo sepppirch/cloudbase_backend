@@ -8,6 +8,8 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "ParagliderFlightModel.generated.h"
 
+class FJsonObject;
+
 UENUM(BlueprintType)
 enum class EParagliderClass : uint8
 {
@@ -103,6 +105,16 @@ struct FParagliderParams
 	/** Fraction of yaw stability lost when the wing is stalled */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float StallYawLoss = 0.9f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float WorldOriginAltitudeM = 0.f;
+
+	// --- Handling overrides (set from the in-game menu); 0 = use the wing class value ---
+	/** >1 = soft first part of brake travel */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float BrakeCurve = 0.f;
+	/** CnR override (negative = damping) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float YawDamping = 0.f;
+	/** ClP override (negative = damping) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float RollDamping = 0.f;
+	/** CmQ override (negative = damping) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float PitchDamping = 0.f;
 };
 
 /** Derived numbers for UI / debugging and for placing the canopy mesh. */
@@ -207,4 +219,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Paraglider")
 		static FTransform GetParagliderTransform(const FParagliderState& State);
+
+	/**
+	 * Converts the JSON string sent by the in-game menu (PGparam / savePGparam / main FLY) into paraglider params.
+	 * Starts from BaseParams and overwrites only the fields present in the JSON.
+	 * OutName is the wing name typed in the menu (empty if none).
+	 * Returns false if the string is not valid JSON (OutParams = BaseParams then).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Paraglider")
+		static bool ParagliderParamsFromJson(const FString& JsonString, const FParagliderParams& BaseParams,
+			FParagliderParams& OutParams, FString& OutName);
+
+	/** Same as ParagliderParamsFromJson, for C++ code that already has a parsed object. */
+	static bool ParagliderParamsFromJsonObject(const TSharedPtr<FJsonObject>& Json, const FParagliderParams& BaseParams,
+		FParagliderParams& OutParams, FString& OutName);
 };

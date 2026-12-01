@@ -1,6 +1,9 @@
 #include "ParagliderFlightModel.h"
 #include "FlightModelOrigin.h"
 #include "Misc/Crc.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 namespace ParagliderFM
 {
@@ -71,6 +74,56 @@ namespace ParagliderFM
 		float VTrim, VAccel, VStall;
 	};
 
+	// ---------------- JSON (in-game menu) ----------------
+
+	/** Sets Field from Obj[Key] if present and a finite number, clamped to [Min, Max]. */
+	void ReadJsonFloat(const TSharedPtr<FJsonObject>& Obj, const TCHAR* Key, float& Field, float Min, float Max)
+	{
+		double Value = 0.0;
+		if (Obj.IsValid() && Obj->TryGetNumberField(Key, Value))
+		{
+			const float F = static_cast<float>(Value);
+			if (FMath::IsFinite(F))
+			{
+				Field = FMath::Clamp(F, Min, Max);
+			}
+		}
+	}
+
+	/** Wing class by its short name ("EN_A" ... "EN_D", "Custom"), case-insensitive. */
+	bool ParseWingClass(const FString& Name, EParagliderClass& OutClass)
+	{
+		const UEnum* Enum = StaticEnum<EParagliderClass>();
+		for (int32 i = 0; i < Enum->NumEnums() - 1; ++i) // last entry is the hidden _MAX
+		{
+			if (Enum->GetNameStringByIndex(i).Equals(Name, ESearchCase::IgnoreCase))
+			{
+				OutClass = static_cast<EParagliderClass>(Enum->GetValueByIndex(i));
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void ReadClassData(const TSharedPtr<FJsonObject>& O, FParagliderClassData& C)
+	{
+		ReadJsonFloat(O, TEXT("TrimSpeedKmh"),         C.TrimSpeedKmh,          15.f,  80.f);
+		ReadJsonFloat(O, TEXT("AcceleratedSpeedKmh"),  C.AcceleratedSpeedKmh,   15.f,  100.f);
+		ReadJsonFloat(O, TEXT("StallSpeedKmh"),        C.StallSpeedKmh,         10.f,  40.f);
+		ReadJsonFloat(O, TEXT("ReferenceWingLoading"), C.ReferenceWingLoading,  0.5f,  10.f);
+		ReadJsonFloat(O, TEXT("TypicalAspectRatio"),   C.TypicalAspectRatio,    2.f,   10.f);
+		ReadJsonFloat(O, TEXT("ProfileDrag"),          C.ProfileDrag,           0.f,   0.1f);
+		ReadJsonFloat(O, TEXT("StallSharpnessDeg"),    C.StallSharpnessDeg,     0.05f, 5.f);
+		ReadJsonFloat(O, TEXT("CollapseAlphaDeg"),     C.CollapseAlphaDeg,     -15.f,  5.f);
+		ReadJsonFloat(O, TEXT("PitchDamping"),         C.PitchDamping,         -50.f, -1.f);
+		ReadJsonFloat(O, TEXT("RollDamping"),          C.RollDamping,          -2.f,  -0.02f);
+		ReadJsonFloat(O, TEXT("YawDamping"),           C.YawDamping,           -1.f,  -0.01f);
+		ReadJsonFloat(O, TEXT("StallRecovery"),        C.StallRecovery,         0.f,   1.f);
+		ReadJsonFloat(O, TEXT("BrakeCurve"),           C.BrakeCurve,            0.1f,  4.f);
+	}
+
+	// ---------------- Resolved wing ----------------
+
 	FWing ResolveWing(const FParagliderParams& P)
 	{
 		const FParagliderClassData C = (P.WingClass == EParagliderClass::Custom) ? P.CustomClass : ClassPreset(P.WingClass);
@@ -107,11 +160,13 @@ namespace ParagliderFM
 		W.CD0 = C.ProfileDrag;
 		W.PilotDragArea = P.PilotDragAreaM2;
 		W.BrakeCD = P.BrakeCD;
-		W.BrakeCurve = FMath::Max(C.BrakeCurve, 0.1f);
+		W.BrakeCurve = FMath::Max(P.BrakeCurve > 0.f ? P.BrakeCurve : C.BrakeCurve, 0.1f);
 		W.StallMargin = Rad(P.StallMarginDeg);
-		W.CmQ = C.PitchDamping;
-		W.ClP = C.RollDamping;
-		W.CnR = C.YawDamping;
+		// Damping must be negative: positive values feed energy in and make the wing tumble. Very large values
+		// make the 120 Hz integration unstable. These limits were checked in a simulation of this model.
+		W.CmQ = FMath::Clamp(P.PitchDamping != 0.f ? P.PitchDamping : C.PitchDamping, -50.f, -1.f);
+		W.ClP = FMath::Clamp(P.RollDamping != 0.f ? P.RollDamping : C.RollDamping, -2.f, -0.02f);
+		W.CnR = FMath::Clamp(P.YawDamping != 0.f ? P.YawDamping : C.YawDamping, -1.f, -0.01f);
 		W.CnBeta = P.YawStability;
 		W.StallYawLoss = P.StallYawLoss;
 		W.StallRecovery = C.StallRecovery;
@@ -554,4 +609,87 @@ FParagliderSpecs UParagliderFlightModel::GetParagliderSpecs(const FParagliderPar
 FTransform UParagliderFlightModel::GetParagliderTransform(const FParagliderState& State)
 {
 	return FTransform(State.Rotation, State.Location);
+}
+
+bool UParagliderFlightModel::ParagliderParamsFromJson(const FString& JsonString, const FParagliderParams& BaseParams,
+	FParagliderParams& OutParams, FString& OutName)
+{
+	TSharedPtr<FJsonObject> Json;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonString);
+	if (!FJsonSerializer::Deserialize(Reader, Json) || !Json.IsValid())
+	{
+		OutParams = BaseParams;
+		OutName.Reset();
+		UE_LOG(LogTemp, Warning, TEXT("ParagliderParamsFromJson: invalid JSON: %s"), *JsonString.Left(200));
+		return false;
+	}
+	return ParagliderParamsFromJsonObject(Json, BaseParams, OutParams, OutName);
+}
+
+bool UParagliderFlightModel::ParagliderParamsFromJsonObject(const TSharedPtr<FJsonObject>& Json, const FParagliderParams& BaseParams,
+	FParagliderParams& OutParams, FString& OutName)
+{
+	using namespace ParagliderFM;
+
+	OutParams = BaseParams;
+	OutName.Reset();
+	if (!Json.IsValid())
+	{
+		return false;
+	}
+
+	// The main FLY button sends the whole task with the wing nested: {"paraglider": {...}, ...}
+	const TSharedPtr<FJsonObject>* Nested = nullptr;
+	if (Json->TryGetObjectField(TEXT("paraglider"), Nested) && Nested && Nested->IsValid())
+	{
+		return ParagliderParamsFromJsonObject(*Nested, BaseParams, OutParams, OutName);
+	}
+
+	Json->TryGetStringField(TEXT("Name"), OutName);
+
+	FString ClassName;
+	if (Json->TryGetStringField(TEXT("WingClass"), ClassName))
+	{
+		if (!ParseWingClass(ClassName, OutParams.WingClass))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("ParagliderParamsFromJson: unknown WingClass '%s', keeping the base class"), *ClassName);
+		}
+	}
+
+	// Wing
+	ReadJsonFloat(Json, TEXT("PilotWeightKg"), OutParams.PilotWeightKg, 30.f, 200.f);
+	ReadJsonFloat(Json, TEXT("WingMassKg"),    OutParams.WingMassKg,    1.f,  15.f);
+	ReadJsonFloat(Json, TEXT("WingAreaM2"),    OutParams.WingAreaM2,    10.f, 45.f);
+	ReadJsonFloat(Json, TEXT("AspectRatio"),   OutParams.AspectRatio,   0.f,  10.f);  // 0 = class value
+	ReadJsonFloat(Json, TEXT("LineLengthM"),   OutParams.LineLengthM,   3.f,  12.f);
+
+	// Handling overrides (0 = class value; the menu sends the class value while "class default" is ticked)
+	ReadJsonFloat(Json, TEXT("BrakeCurve"),    OutParams.BrakeCurve,    0.f,  4.f);
+	ReadJsonFloat(Json, TEXT("YawDamping"),    OutParams.YawDamping,   -1.f,  0.f);
+	ReadJsonFloat(Json, TEXT("RollDamping"),   OutParams.RollDamping,  -2.f,  0.f);
+	ReadJsonFloat(Json, TEXT("PitchDamping"),  OutParams.PitchDamping, -50.f, 0.f);
+
+	// Advanced
+	ReadJsonFloat(Json, TEXT("ZeroLiftAlphaDeg"),     OutParams.ZeroLiftAlphaDeg,     -10.f,   5.f);
+	ReadJsonFloat(Json, TEXT("StallAlphaDeg"),        OutParams.StallAlphaDeg,          5.f,   40.f);
+	ReadJsonFloat(Json, TEXT("PostStallCL"),          OutParams.PostStallCL,            0.f,   2.f);
+	ReadJsonFloat(Json, TEXT("PostStallCD"),          OutParams.PostStallCD,            0.f,   3.f);
+	ReadJsonFloat(Json, TEXT("CollapseWidthDeg"),     OutParams.CollapseWidthDeg,       0.05f, 5.f);
+	ReadJsonFloat(Json, TEXT("OswaldEfficiency"),     OutParams.OswaldEfficiency,       0.1f,  1.f);
+	ReadJsonFloat(Json, TEXT("PilotDragAreaM2"),      OutParams.PilotDragAreaM2,        0.f,   2.f);
+	ReadJsonFloat(Json, TEXT("BrakeCD"),              OutParams.BrakeCD,                0.f,   1.f);
+	ReadJsonFloat(Json, TEXT("StallMarginDeg"),       OutParams.StallMarginDeg,         0.f,   15.f);
+	ReadJsonFloat(Json, TEXT("ControlResponseTime"),  OutParams.ControlResponseTime,    0.f,   3.f);
+	ReadJsonFloat(Json, TEXT("YawStability"),         OutParams.YawStability,           0.f,   0.5f);
+	ReadJsonFloat(Json, TEXT("StallYawLoss"),         OutParams.StallYawLoss,           0.f,   1.f);
+	ReadJsonFloat(Json, TEXT("WorldOriginAltitudeM"), OutParams.WorldOriginAltitudeM, -1000.f, 9000.f);
+
+	// Custom class data (the menu only sends it when WingClass is Custom)
+	const TSharedPtr<FJsonObject>* CustomObj = nullptr;
+	if (Json->TryGetObjectField(TEXT("CustomClass"), CustomObj) && CustomObj && CustomObj->IsValid())
+	{
+		ReadClassData(*CustomObj, OutParams.CustomClass);
+	}
+
+	return true;
 }
