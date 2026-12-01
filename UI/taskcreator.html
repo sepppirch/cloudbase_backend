@@ -1,4 +1,12 @@
 <html>
+<script>
+    // The in-game browser has no console: show script errors in the paraglider panel's status line
+    window.onerror = function (message, source, line) {
+        var text = "Script error: " + message + " (line " + line + ")";
+        var status = document.getElementById("pgStatus");
+        if (status) { status.innerText = text; } else { window.pgPendingError = text; }
+    };
+</script>
 <script src="grid.js"></script>
 <script>
     class mcBezier extends HTMLElement {
@@ -489,6 +497,64 @@
         height: 400px;
 
     }
+
+    /* --- Paraglider setup panel --- */
+    #pgsetup {
+        display: none;
+        position: fixed;
+        top: 60px;
+        right: 10px;
+        width: 420px;
+        max-height: 85%;
+        overflow-y: auto;
+        overflow-x: hidden;
+        box-sizing: border-box;
+        padding: 10px;
+        border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+        background-color: rgb(197, 197, 197);
+        font-family: "arial";
+        z-index: 1000;
+    }
+
+    #pgsetup .pgrow {
+        margin: 8px 5px;
+    }
+
+    #pgsetup .pglabel {
+        display: flex;
+        justify-content: space-between;
+        font-size: 16px;
+        user-select: none;
+    }
+
+    #pgsetup .pgvalue {
+        font-weight: bold;
+    }
+
+    #pgsetup input[type=range] {
+        width: 100%;
+        margin: 4px 0;
+        padding: 0;
+        box-shadow: none;
+        background-color: transparent;
+    }
+
+    #pgsetup .pghint {
+        font-size: 12px;
+        color: #333;
+        margin: 0 5px;
+    }
+
+    #pgsetup .pgsection {
+        font-size: 16px;
+        font-weight: bold;
+        margin: 12px 5px 0 5px;
+        padding-top: 6px;
+        border-top: 1px solid #888;
+        cursor: pointer;
+        user-select: none;
+    }
 </style>
 
 
@@ -526,7 +592,254 @@
         <input type="button" value="EXIT" onclick="quit();" />
         <input type="button" value="RESET" onclick="reset();" />
         <input type="button" value="MULTIPLAYER" onclick="multiplayer();" />
+        <input type="button" value="PARAGLIDER SETUP" onclick="togglePgSetup();" />
 
+    </div>
+
+    <div id="pgsetup">
+        <h1 style="background-color: #f0c84a;">PARAGLIDER SETUP</h1>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>LOAD SAVED WING</span></div>
+            <select id="pgSaved" onchange="pgLoadSelected()" style="width: 90%;"></select>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>NAME</span></div>
+            <input type="text" id="pgName" value="My wing" maxlength="40" oninput="pgChanged(); document.getElementById('pgStatus').innerText = '';" style="width: 90%;">
+            <div class="pghint" id="pgStatus" style="font-weight: bold;"></div>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>WING CLASS</span></div>
+            <select id="pgWingClass" onchange="pgClassChanged()">
+                <option value="EN_A">EN-A (school)</option>
+                <option value="EN_B" selected>EN-B (intermediate)</option>
+                <option value="EN_C">EN-C (sport)</option>
+                <option value="EN_D">EN-D (competition)</option>
+                <option value="Custom">Custom</option>
+            </select>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>PILOT WEIGHT</span><span class="pgvalue" id="pgPilotWeightKgVal"></span></div>
+            <input type="range" id="pgPilotWeightKg" min="50" max="150" step="1" value="90" oninput="pgChanged()">
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>WING AREA</span><span class="pgvalue" id="pgWingAreaM2Val"></span></div>
+            <input type="range" id="pgWingAreaM2" min="14" max="35" step="0.5" value="28" oninput="pgChanged()">
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel">
+                <span>ASPECT RATIO
+                    <label style="font-size:12px;"><input type="checkbox" id="pgAspectRatioAuto" checked
+                            onchange="pgAutoToggled('AspectRatio')" style="box-shadow:none;"> class typical</label></span>
+                <span class="pgvalue" id="pgAspectRatioVal"></span>
+            </div>
+            <input type="range" id="pgAspectRatio" min="4" max="8" step="0.1" value="5.5" oninput="pgChanged()">
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>LINE LENGTH</span><span class="pgvalue" id="pgLineLengthMVal"></span></div>
+            <input type="range" id="pgLineLengthM" min="5" max="9" step="0.1" value="7.2" oninput="pgChanged()">
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>WING MASS</span><span class="pgvalue" id="pgWingMassKgVal"></span></div>
+            <input type="range" id="pgWingMassKg" min="2" max="8" step="0.1" value="5" oninput="pgChanged()">
+        </div>
+
+        <h3 style="margin-top:14px;"><b>HANDLING</b></h3>
+
+        <div class="pgrow">
+            <div class="pglabel">
+                <span>BRAKE CURVE
+                    <label style="font-size:12px;"><input type="checkbox" id="pgBrakeCurveAuto" checked
+                            onchange="pgAutoToggled('BrakeCurve')" style="box-shadow:none;"> class default</label></span>
+                <span class="pgvalue" id="pgBrakeCurveVal"></span>
+            </div>
+            <input type="range" id="pgBrakeCurve" min="1" max="2.5" step="0.05" value="1.3" oninput="pgChanged()">
+            <div class="pghint">Low = brakes bite early (direct) &middot; high = soft first half of the travel</div>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel">
+                <span>YAW DAMPING
+                    <label style="font-size:12px;"><input type="checkbox" id="pgYawDampingAuto" checked
+                            onchange="pgAutoToggled('YawDamping')" style="box-shadow:none;"> class default</label></span>
+                <span class="pgvalue" id="pgYawDampingVal"></span>
+            </div>
+            <input type="range" id="pgYawDamping" min="-10" max="10" step="0.005" value="0.07" oninput="pgChanged()">
+            <div class="pghint">Low = turns faster and tighter &middot; high = calm, resists turning</div>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel">
+                <span>ROLL DAMPING
+                    <label style="font-size:12px;"><input type="checkbox" id="pgRollDampingAuto" checked
+                            onchange="pgAutoToggled('RollDamping')" style="box-shadow:none;"> class default</label></span>
+                <span class="pgvalue" id="pgRollDampingVal"></span>
+            </div>
+            <input type="range" id="pgRollDamping" min="-10" max="10" step="0.01" value="0.2" oninput="pgChanged()">
+            <div class="pghint">Low = rolls into turns quickly, more pendulum swing &middot; high = slow, steady roll</div>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel">
+                <span>PITCH DAMPING
+                    <label style="font-size:12px;"><input type="checkbox" id="pgPitchDampingAuto" checked
+                            onchange="pgAutoToggled('PitchDamping')" style="box-shadow:none;"> class default</label></span>
+                <span class="pgvalue" id="pgPitchDampingVal"></span>
+            </div>
+            <input type="range" id="pgPitchDamping" min="-10" max="10" step="0.5" value="10" oninput="pgChanged()">
+            <div class="pghint">Low = surges and dives more, needs active flying &middot; high = settles quickly</div>
+        </div>
+
+        <div class="pghint" id="pgLoading"></div>
+
+        <div class="pgsection" id="pgCustomHead">CUSTOM CLASS</div>
+        <div class="pghint" id="pgCustomHint">Starts from the class you had selected before switching to Custom.</div>
+        <div id="pgCustom">
+            <div class="pgrow">
+                <div class="pglabel"><span>TRIM SPEED</span><span class="pgvalue" id="pgC_TrimSpeedKmhVal"></span></div>
+                <input type="range" id="pgC_TrimSpeedKmh" min="25" max="50" step="0.5" value="37" oninput="pgChanged()">
+                <div class="pghint">At the reference wing loading</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>FULL SPEED BAR</span><span class="pgvalue" id="pgC_AcceleratedSpeedKmhVal"></span></div>
+                <input type="range" id="pgC_AcceleratedSpeedKmh" min="30" max="75" step="0.5" value="51" oninput="pgChanged()">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL SPEED</span><span class="pgvalue" id="pgC_StallSpeedKmhVal"></span></div>
+                <input type="range" id="pgC_StallSpeedKmh" min="15" max="30" step="0.5" value="21" oninput="pgChanged()">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>REFERENCE WING LOADING</span><span class="pgvalue" id="pgC_ReferenceWingLoadingVal"></span></div>
+                <input type="range" id="pgC_ReferenceWingLoading" min="2" max="6" step="0.1" value="3.4" oninput="pgChanged()">
+                <div class="pghint">Loading at which the speeds above apply</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>TYPICAL ASPECT RATIO</span><span class="pgvalue" id="pgC_TypicalAspectRatioVal"></span></div>
+                <input type="range" id="pgC_TypicalAspectRatio" min="3" max="9" step="0.1" value="5.5" oninput="pgChanged()">
+                <div class="pghint">Used when ASPECT RATIO is on class default</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PROFILE DRAG</span><span class="pgvalue" id="pgC_ProfileDragVal"></span></div>
+                <input type="range" id="pgC_ProfileDrag" min="0.005" max="0.04" step="0.001" value="0.021" oninput="pgChanged()">
+                <div class="pghint">CD0 of canopy and lines</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL SHARPNESS</span><span class="pgvalue" id="pgC_StallSharpnessDegVal"></span></div>
+                <input type="range" id="pgC_StallSharpnessDeg" min="0.1" max="3" step="0.05" value="0.8" oninput="pgChanged()">
+                <div class="pghint">Smaller = more abrupt stall</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>COLLAPSE ANGLE</span><span class="pgvalue" id="pgC_CollapseAlphaDegVal"></span></div>
+                <input type="range" id="pgC_CollapseAlphaDeg" min="-8" max="2" step="0.1" value="-2.0" oninput="pgChanged()">
+                <div class="pghint">Lower = more collapse resistant</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH DAMPING (CmQ)</span><span class="pgvalue" id="pgC_PitchDampingVal"></span></div>
+                <input type="range" id="pgC_PitchDamping" min="-30" max="0" step="0.5" value="-10" oninput="pgChanged()">
+                <div class="pghint">More negative = settles faster</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL DAMPING (ClP)</span><span class="pgvalue" id="pgC_RollDampingVal"></span></div>
+                <input type="range" id="pgC_RollDamping" min="-1" max="0" step="0.01" value="-0.20" oninput="pgChanged()">
+                <div class="pghint">More negative = slower, steadier roll</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW DAMPING (CnR)</span><span class="pgvalue" id="pgC_YawDampingVal"></span></div>
+                <input type="range" id="pgC_YawDamping" min="-0.3" max="0" step="0.005" value="-0.07" oninput="pgChanged()">
+                <div class="pghint">More negative = resists turning</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL RECOVERY</span><span class="pgvalue" id="pgC_StallRecoveryVal"></span></div>
+                <input type="range" id="pgC_StallRecovery" min="0" max="1" step="0.05" value="0.4" oninput="pgChanged()">
+                <div class="pghint">Surge on release; below ~0.25 it may stay stalled</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BRAKE CURVE</span><span class="pgvalue" id="pgC_BrakeCurveVal"></span></div>
+                <input type="range" id="pgC_BrakeCurve" min="0.5" max="3" step="0.05" value="1.3" oninput="pgChanged()">
+                <div class="pghint">&gt;1 = soft first part of the brake travel</div>
+            </div>
+        </div>
+
+        <div class="pgsection">ADVANCED</div>
+        <input type="button" id="pgAdvancedBtn" value="SHOW ADVANCED" onclick="pgToggleSection('pgAdvanced', this)" />
+        <div id="pgAdvanced" style="display:none;">
+            <div class="pgrow">
+                <div class="pglabel"><span>ZERO-LIFT ANGLE</span><span class="pgvalue" id="pgZeroLiftAlphaDegVal"></span></div>
+                <input type="range" id="pgZeroLiftAlphaDeg" min="-6" max="2" step="0.1" value="-2" oninput="pgChanged()">
+                <div class="pghint">Angle of attack with no lift</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL ANGLE</span><span class="pgvalue" id="pgStallAlphaDegVal"></span></div>
+                <input type="range" id="pgStallAlphaDeg" min="10" max="30" step="0.5" value="20" oninput="pgChanged()">
+                <div class="pghint">Angle of attack where the wing stalls</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>POST-STALL LIFT</span><span class="pgvalue" id="pgPostStallCLVal"></span></div>
+                <input type="range" id="pgPostStallCL" min="0.1" max="1.5" step="0.05" value="0.3" oninput="pgChanged()">
+                <div class="pghint">Lift coefficient of a stalled wing</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>POST-STALL DRAG</span><span class="pgvalue" id="pgPostStallCDVal"></span></div>
+                <input type="range" id="pgPostStallCD" min="0.3" max="2" step="0.05" value="0.75" oninput="pgChanged()">
+                <div class="pghint">Drag coefficient of a stalled wing</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>COLLAPSE WIDTH</span><span class="pgvalue" id="pgCollapseWidthDegVal"></span></div>
+                <input type="range" id="pgCollapseWidthDeg" min="0.1" max="3" step="0.1" value="0.5" oninput="pgChanged()">
+                <div class="pghint">Low = collapses suddenly, high = gradually</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SPAN EFFICIENCY</span><span class="pgvalue" id="pgOswaldEfficiencyVal"></span></div>
+                <input type="range" id="pgOswaldEfficiency" min="0.5" max="1" step="0.01" value="0.85" oninput="pgChanged()">
+                <div class="pghint">Oswald factor; higher = less induced drag</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PILOT DRAG AREA</span><span class="pgvalue" id="pgPilotDragAreaM2Val"></span></div>
+                <input type="range" id="pgPilotDragAreaM2" min="0.1" max="0.8" step="0.01" value="0.35" oninput="pgChanged()">
+                <div class="pghint">Cd x area of pilot and harness (pod ~0.25)</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BRAKE DRAG</span><span class="pgvalue" id="pgBrakeCDVal"></span></div>
+                <input type="range" id="pgBrakeCD" min="0" max="0.4" step="0.01" value="0.12" oninput="pgChanged()">
+                <div class="pghint">Extra drag at full brakes</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL MARGIN</span><span class="pgvalue" id="pgStallMarginDegVal"></span></div>
+                <input type="range" id="pgStallMarginDeg" min="0" max="10" step="0.5" value="4" oninput="pgChanged()">
+                <div class="pghint">How far past max lift full brakes push the wing</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>CONTROL RESPONSE</span><span class="pgvalue" id="pgControlResponseTimeVal"></span></div>
+                <input type="range" id="pgControlResponseTime" min="0" max="1.5" step="0.05" value="0.3" oninput="pgChanged()">
+                <div class="pghint">0 = instant; yanking the brakes can stall the wing</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW STABILITY</span><span class="pgvalue" id="pgYawStabilityVal"></span></div>
+                <input type="range" id="pgYawStability" min="0" max="0.15" step="0.005" value="0.04" oninput="pgChanged()">
+                <div class="pghint">How strongly the wing points into the airflow</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL YAW LOSS</span><span class="pgvalue" id="pgStallYawLossVal"></span></div>
+                <input type="range" id="pgStallYawLoss" min="0" max="1" step="0.05" value="0.9" oninput="pgChanged()">
+                <div class="pghint">Share of yaw stability lost when stalled</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WORLD ORIGIN ALTITUDE</span><span class="pgvalue" id="pgWorldOriginAltitudeMVal"></span></div>
+                <input type="range" id="pgWorldOriginAltitudeM" min="-500" max="5000" step="10" value="0" oninput="pgChanged()">
+                <div class="pghint">Sea-level height of the map origin (air density)</div>
+            </div>
+        </div>
+        <br>
+        <input type="button" value="RESET TO DEFAULTS" onclick="pgReset();" />
+        <input type="button" value="SAVE" onclick="pgSave();" />
+        <input type="button" value="FLY WITH THIS WING" onclick="pgSubmit();" />
     </div>
     <div id="task"><br>
         <h1> SELECT A TASK</h1><select id="tasklist" onchange="loadtask()"></select>
@@ -1127,12 +1440,310 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
         console.log(taskCylinder[0])
         var outjson = { "name": name, "description": description, "wdescription": wdescription, "creator": creator, "time": timestringtoInt(ttime + ":00"), "aircraft": aircraft, "winddir": wdir, "tofflat": takeoff.getLatLng()["lat"], "tofflon": takeoff.getLatLng()["lng"], "cylinder": taskCylinder, "beziers": [], "cloudtresh":cltr ,"turbulence": turb,"tdiam":tdiam, "track": track}
+        outjson["paraglider"] = getParagliderParams();
         for (let i = 0; i < collection.length; i++) {
             var thisBezier = { "name": collection[i].getAttribute("name"), "xaxis": collection[i].getAttribute("xaxis"), "yaxis": collection[i].getAttribute("yaxis"), "xmin": collection[i].getAttribute("xmin"), "ymin": collection[i].getAttribute("ymin"), "xmax": collection[i].getAttribute("xmax"), "ymax": collection[i].getAttribute("ymax"), "p0x": collection[i].getAttribute("p0x"), "p0y": collection[i].getAttribute("p0y"), "p1x": collection[i].getAttribute("p1x"), "p1y": collection[i].getAttribute("p1y"), "p2x": collection[i].getAttribute("p2x"), "p2y": collection[i].getAttribute("p2y"), "p3x": collection[i].getAttribute("p3x"), "p3y": collection[i].getAttribute("p3y"), "p4x": collection[i].getAttribute("p4x"), "p4y": collection[i].getAttribute("p4y"), "p5x": collection[i].getAttribute("p5x"), "p5y": collection[i].getAttribute("p5y"), "p6x": collection[i].getAttribute("p6x"), "p6y": collection[i].getAttribute("p6y") };
             outjson["beziers"].push(thisBezier);
         }
         return outjson;
     }
+
+    // ---------------- Paraglider setup ----------------
+    // Keys match the fields of FParagliderParams so Unreal can read them directly.
+    // 0 for AspectRatio / BrakeCurve / the damping values = use the wing class value.
+    const PG_DEFAULTS = { Name: "My wing", WingClass: "EN_B", PilotWeightKg: 90, WingAreaM2: 28, AspectRatio: 0, LineLengthM: 7.2, WingMassKg: 5, BrakeCurve: 0, YawDamping: 0, RollDamping: 0, PitchDamping: 0 };
+    const SQUARED = String.fromCharCode(178); // superscript 2, kept ASCII-safe because the page declares no charset
+    const PG_UNITS = { PilotWeightKg: " kg", WingAreaM2: " m" + SQUARED, LineLengthM: " m", WingMassKg: " kg" };
+    const PG_PLAIN = ["PilotWeightKg", "WingAreaM2", "LineLengthM", "WingMassKg"];
+    // Sliders with a "class default" tick box. The damping values are shown as a positive strength
+    // but sent negative, like the derivatives they set (Yaw = CnR, Roll = ClP, Pitch = CmQ).
+    const PG_AUTO = {
+        AspectRatio: { digits: 1, sign: 1 },
+        BrakeCurve: { digits: 2, sign: 1 },
+        YawDamping: { digits: 3, sign: -1 },
+        RollDamping: { digits: 2, sign: -1 },
+        PitchDamping: { digits: 1, sign: -1 }
+    };
+    // Full class data (FParagliderClassData). Must match ClassPreset() in ParagliderFlightModel.cpp.
+    function pgPreset(trim, accel, stall, ar, cd0, sharp, collapse, cmq, clp, cnr, recovery, brake) {
+        return {
+            TrimSpeedKmh: trim, AcceleratedSpeedKmh: accel, StallSpeedKmh: stall, ReferenceWingLoading: 3.4,
+            TypicalAspectRatio: ar, ProfileDrag: cd0, StallSharpnessDeg: sharp, CollapseAlphaDeg: collapse,
+            PitchDamping: cmq, RollDamping: clp, YawDamping: cnr, StallRecovery: recovery, BrakeCurve: brake
+        };
+    }
+    const PG_PRESETS = {
+        EN_A: pgPreset(36, 47, 21, 5.0, 0.022, 1.0, -3.0, -12, -0.25, -0.085, 0.5, 1.15),
+        EN_B: pgPreset(37, 51, 21, 5.5, 0.021, 0.8, -2.0, -10, -0.20, -0.07, 0.4, 1.3),
+        EN_C: pgPreset(38, 55, 22, 6.2, 0.018, 0.6, -1.0, -8, -0.15, -0.055, 0.3, 1.45),
+        EN_D: pgPreset(39, 60, 23, 6.9, 0.015, 0.5, -0.5, -6, -0.12, -0.045, 0.25, 1.6)
+    };
+    // What the "class default" sliders show for a class (damping as positive strength)
+    function pgDisplayValues(c) {
+        return {
+            AspectRatio: c.TypicalAspectRatio, BrakeCurve: c.BrakeCurve,
+            YawDamping: -c.YawDamping, RollDamping: -c.RollDamping, PitchDamping: -c.PitchDamping
+        };
+    }
+    const PG_CLASS = {};
+    for (const c in PG_PRESETS) { PG_CLASS[c] = pgDisplayValues(PG_PRESETS[c]); }
+
+    // Remaining FParagliderParams fields: [key, label, min, max, step, default, digits, unit, hint]
+    const PG_ADVANCED = [
+        ["ZeroLiftAlphaDeg", "ZERO-LIFT ANGLE", -6, 2, 0.1, -2, 1, " deg", "Angle of attack with no lift"],
+        ["StallAlphaDeg", "STALL ANGLE", 10, 30, 0.5, 20, 1, " deg", "Angle of attack where the wing stalls"],
+        ["PostStallCL", "POST-STALL LIFT", 0.1, 1.5, 0.05, 0.3, 2, "", "Lift coefficient of a stalled wing"],
+        ["PostStallCD", "POST-STALL DRAG", 0.3, 2, 0.05, 0.75, 2, "", "Drag coefficient of a stalled wing"],
+        ["CollapseWidthDeg", "COLLAPSE WIDTH", 0.1, 3, 0.1, 0.5, 1, " deg", "Low = collapses suddenly, high = gradually"],
+        ["OswaldEfficiency", "SPAN EFFICIENCY", 0.5, 1, 0.01, 0.85, 2, "", "Oswald factor; higher = less induced drag"],
+        ["PilotDragAreaM2", "PILOT DRAG AREA", 0.1, 0.8, 0.01, 0.35, 2, " m" + SQUARED, "Cd x area of pilot and harness (pod ~0.25)"],
+        ["BrakeCD", "BRAKE DRAG", 0, 0.4, 0.01, 0.12, 2, "", "Extra drag at full brakes"],
+        ["StallMarginDeg", "STALL MARGIN", 0, 10, 0.5, 4, 1, " deg", "How far past max lift full brakes push the wing"],
+        ["ControlResponseTime", "CONTROL RESPONSE", 0, 1.5, 0.05, 0.3, 2, " s", "0 = instant; yanking the brakes can stall the wing"],
+        ["YawStability", "YAW STABILITY", 0, 0.15, 0.005, 0.04, 3, "", "How strongly the wing points into the airflow"],
+        ["StallYawLoss", "STALL YAW LOSS", 0, 1, 0.05, 0.9, 2, "", "Share of yaw stability lost when stalled"],
+        ["WorldOriginAltitudeM", "WORLD ORIGIN ALTITUDE", -500, 5000, 10, 0, 0, " m", "Sea-level height of the map origin (air density)"]
+    ];
+    // FParagliderClassData fields, used when the wing class is Custom (sent as CustomClass)
+    const PG_CUSTOM = [
+        ["TrimSpeedKmh", "TRIM SPEED", 25, 50, 0.5, 1, " km/h", "At the reference wing loading"],
+        ["AcceleratedSpeedKmh", "FULL SPEED BAR", 30, 75, 0.5, 1, " km/h", ""],
+        ["StallSpeedKmh", "STALL SPEED", 15, 30, 0.5, 1, " km/h", ""],
+        ["ReferenceWingLoading", "REFERENCE WING LOADING", 2, 6, 0.1, 1, " kg/m" + SQUARED, "Loading at which the speeds above apply"],
+        ["TypicalAspectRatio", "TYPICAL ASPECT RATIO", 3, 9, 0.1, 1, "", "Used when ASPECT RATIO is on class default"],
+        ["ProfileDrag", "PROFILE DRAG", 0.005, 0.04, 0.001, 3, "", "CD0 of canopy and lines"],
+        ["StallSharpnessDeg", "STALL SHARPNESS", 0.1, 3, 0.05, 2, " deg", "Smaller = more abrupt stall"],
+        ["CollapseAlphaDeg", "COLLAPSE ANGLE", -8, 2, 0.1, 1, " deg", "Lower = more collapse resistant"],
+        ["PitchDamping", "PITCH DAMPING (CmQ)", -30, 0, 0.5, 1, "", "More negative = settles faster"],
+        ["RollDamping", "ROLL DAMPING (ClP)", -1, 0, 0.01, 2, "", "More negative = slower, steadier roll"],
+        ["YawDamping", "YAW DAMPING (CnR)", -0.3, 0, 0.005, 3, "", "More negative = resists turning"],
+        ["StallRecovery", "STALL RECOVERY", 0, 1, 0.05, 2, "", "Surge on release; below ~0.25 it may stay stalled"],
+        ["BrakeCurve", "BRAKE CURVE", 0.5, 3, 0.05, 2, "", ">1 = soft first part of the brake travel"]
+    ];
+    for (const a of PG_ADVANCED) { PG_DEFAULTS[a[0]] = a[5]; }
+    const PG_STORAGE_KEY = "cloudbase.paraglider";
+    var pgLastClass = "EN_B";
+
+    function pgToggleSection(id, button) {
+        const el = document.getElementById(id);
+        const open = el.style.display === "none";
+        el.style.display = open ? "block" : "none";
+        button.value = open ? "HIDE ADVANCED" : "SHOW ADVANCED";
+        if (open) {
+            // The section opens below the visible part of the panel: scroll to it
+            document.getElementById("pgsetup").scrollTop = button.offsetTop - 40;
+        }
+    }
+
+    function getCustomClass() {
+        const c = {};
+        for (const f of PG_CUSTOM) { c[f[0]] = parseFloat(document.getElementById("pgC_" + f[0]).value); }
+        return c;
+    }
+
+    function setCustomClass(c) {
+        c = Object.assign({}, PG_PRESETS.EN_B, c || {});
+        for (const f of PG_CUSTOM) { document.getElementById("pgC_" + f[0]).value = c[f[0]]; }
+    }
+
+    // Switching to Custom starts from the class that was selected before
+    function pgClassChanged() {
+        const cls = document.getElementById("pgWingClass").value;
+        if (cls === "Custom" && pgLastClass in PG_PRESETS) {
+            setCustomClass(PG_PRESETS[pgLastClass]);
+        }
+        pgLastClass = cls;
+        pgChanged();
+    }
+
+    function togglePgSetup() {
+        const panel = document.getElementById("pgsetup");
+        panel.style.display = panel.style.display === "block" ? "none" : "block";
+        if (panel.style.display === "block") {
+            ue4("getPGlist", {}); // Unreal answers with ue.interface.pglist
+            if (window.pgPendingError) {
+                document.getElementById("pgStatus").innerText = window.pgPendingError;
+            }
+        }
+    }
+
+    function pgClassValues() {
+        const cls = document.getElementById("pgWingClass").value;
+        if (cls === "Custom") {
+            return pgDisplayValues(getCustomClass());
+        }
+        return PG_CLASS[cls] || PG_CLASS.EN_B;
+    }
+
+    function getParagliderParams() {
+        const p = {
+            Name: document.getElementById("pgName").value.trim(), // not a FParagliderParams field; the JSON converter ignores it
+            WingClass: document.getElementById("pgWingClass").value
+        };
+        for (const key of PG_PLAIN) {
+            p[key] = parseFloat(document.getElementById("pg" + key).value);
+        }
+        for (const key in PG_AUTO) {
+            const auto = document.getElementById("pg" + key + "Auto").checked;
+            p[key] = auto ? 0 : PG_AUTO[key].sign * parseFloat(document.getElementById("pg" + key).value);
+        }
+        for (const a of PG_ADVANCED) {
+            p[a[0]] = parseFloat(document.getElementById("pg" + a[0]).value);
+        }
+        if (p.WingClass === "Custom") {
+            p.CustomClass = getCustomClass(); // FParagliderClassData; only used by Unreal for Custom
+        }
+        return p;
+    }
+
+    function setParagliderParams(p) {
+        p = Object.assign({}, PG_DEFAULTS, p || {});
+        document.getElementById("pgName").value = p.Name;
+        if (p.CustomClass) {
+            setCustomClass(p.CustomClass); // before the class-default sliders read it
+        }
+        document.getElementById("pgWingClass").value = p.WingClass;
+        pgLastClass = p.WingClass;
+        for (const a of PG_ADVANCED) {
+            document.getElementById("pg" + a[0]).value = p[a[0]];
+        }
+        for (const key of PG_PLAIN) {
+            document.getElementById("pg" + key).value = p[key];
+        }
+        for (const key in PG_AUTO) {
+            const auto = !p[key];
+            document.getElementById("pg" + key + "Auto").checked = auto;
+            document.getElementById("pg" + key).value = auto ? pgClassValues()[key] : PG_AUTO[key].sign * p[key];
+        }
+        pgUpdateLabels();
+    }
+
+    // Unticking "class default" starts the slider at the class value
+    function pgAutoToggled(key) {
+        if (!document.getElementById("pg" + key + "Auto").checked) {
+            document.getElementById("pg" + key).value = pgClassValues()[key];
+        }
+        pgChanged();
+    }
+
+    function pgUpdateLabels() {
+        const p = getParagliderParams();
+        for (const key of PG_PLAIN) {
+            document.getElementById("pg" + key + "Val").innerText = p[key] + PG_UNITS[key];
+        }
+        for (const key in PG_AUTO) {
+            const auto = document.getElementById("pg" + key + "Auto").checked;
+            const slider = document.getElementById("pg" + key);
+            if (auto) {
+                slider.value = pgClassValues()[key]; // follow the class while on auto
+            }
+            slider.disabled = auto;
+            const shown = parseFloat(slider.value).toFixed(PG_AUTO[key].digits);
+            document.getElementById("pg" + key + "Val").innerText = auto ? "auto (" + shown + ")" : shown;
+        }
+        for (const a of PG_ADVANCED) {
+            document.getElementById("pg" + a[0] + "Val").innerText = p[a[0]].toFixed(a[6]) + a[7];
+        }
+        for (const c of PG_CUSTOM) {
+            const v = parseFloat(document.getElementById("pgC_" + c[0]).value);
+            document.getElementById("pgC_" + c[0] + "Val").innerText = v.toFixed(c[5]) + c[6];
+        }
+        const isCustom = p.WingClass === "Custom";
+        for (const id of ["pgCustomHead", "pgCustomHint", "pgCustom"]) {
+            document.getElementById(id).style.display = isCustom ? "block" : "none";
+        }
+        // Wing loading: total flying weight / projected area (rough: flat area * 0.85)
+        const loading = (p.PilotWeightKg + p.WingMassKg) / (p.WingAreaM2 * 0.85);
+        document.getElementById("pgLoading").innerText = "Wing loading approx. " + loading.toFixed(1) + " kg/m" + SQUARED + " (projected)";
+    }
+
+    function pgChanged() {
+        pgUpdateLabels();
+        try { localStorage.setItem(PG_STORAGE_KEY, JSON.stringify(getParagliderParams())); } catch (e) { }
+    }
+
+    function pgReset() {
+        setCustomClass(PG_PRESETS.EN_B);
+        setParagliderParams(PG_DEFAULTS);
+        pgChanged();
+    }
+
+    // ---- Saved wings (stored by Unreal) ----
+    // Unreal -> page: ue.interface.pglist({"wings": ["Rush 6 M", ...]})  fills the dropdown
+    //                 ue.interface.pgparam({ Name, WingClass, PilotWeightKg, ... })  loads one wing into the sliders
+    // Page -> Unreal: ue4("loadPGparam", {"name": ...})  asks for one saved wing
+    var pgSavedNames = [];
+
+    function pgParseUe(data) {
+        return typeof data === "string" ? JSON.parse(data) : data;
+    }
+
+    ue.interface.pglist = function (data) {
+        const x = pgParseUe(data);
+        pgSavedNames = (x && x["wings"]) ? x["wings"].slice() : [];
+        populatePgList(pgSavedNames, document.getElementById("pgSaved").value);
+    }
+
+    ue.interface.pgparam = function (data) {
+        const p = pgParseUe(data);
+        setParagliderParams(p);
+        pgChanged();
+        document.getElementById("pgStatus").innerText = "Loaded \"" + (p.Name || "") + "\"";
+    }
+
+    function populatePgList(names, selected) {
+        const select = document.getElementById("pgSaved");
+        select.options.length = 0;
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.innerText = names.length ? "-- select --" : "-- no saved wings --";
+        select.appendChild(placeholder);
+        for (const name of names) {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.innerText = name; // innerText, not innerHTML: names are typed by the player
+            select.appendChild(opt);
+        }
+        select.value = names.indexOf(selected) >= 0 ? selected : "";
+    }
+
+    function pgLoadSelected() {
+        const name = document.getElementById("pgSaved").value;
+        if (name) {
+            ue4("loadPGparam", { "name": name });
+        }
+    }
+
+    function pgSave() {
+        const p = getParagliderParams();
+        const status = document.getElementById("pgStatus");
+        if (!p.Name) {
+            status.innerText = "Please enter a name for this wing."; // no alert(): the in-game browser may not show dialogs
+            document.getElementById("pgName").focus();
+            return;
+        }
+        ue4("savePGparam", p);
+        status.innerText = "Saved \"" + p.Name + "\"";
+        // Show it in the list right away; Unreal can also push the full list again via ue.interface.pglist
+        if (pgSavedNames.indexOf(p.Name) < 0) {
+            pgSavedNames.push(p.Name);
+            pgSavedNames.sort((a, b) => a.localeCompare(b));
+        }
+        populatePgList(pgSavedNames, p.Name);
+    }
+
+    function pgSubmit() {
+        ue4("PGparam", getParagliderParams()); // wing parameters only (FParagliderParams fields)
+        //document.getElementById("pgsetup").style.display = "none";
+        //document.getElementById("fly").style.visibility = "hidden";
+    }
+
+    (function initParagliderSetup() {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(PG_STORAGE_KEY)); } catch (e) { }
+        setParagliderParams(saved);
+        populatePgList(pgSavedNames, "");
+    })();
 
     function inttoTimestring(time) {
         var h = Math.floor(time / 3600);
