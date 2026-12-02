@@ -499,7 +499,8 @@
     }
 
     /* --- Paraglider setup panel --- */
-    #pgsetup {
+    #pgsetup,
+    .acsetup {
         display: none;
         position: fixed;
         top: 60px;
@@ -517,22 +518,26 @@
         z-index: 1000;
     }
 
-    #pgsetup .pgrow {
+    #pgsetup .pgrow,
+    .acsetup .pgrow {
         margin: 8px 5px;
     }
 
-    #pgsetup .pglabel {
+    #pgsetup .pglabel,
+    .acsetup .pglabel {
         display: flex;
         justify-content: space-between;
         font-size: 16px;
         user-select: none;
     }
 
-    #pgsetup .pgvalue {
+    #pgsetup .pgvalue,
+    .acsetup .pgvalue {
         font-weight: bold;
     }
 
-    #pgsetup input[type=range] {
+    #pgsetup input[type=range],
+    .acsetup input[type=range] {
         width: 100%;
         margin: 4px 0;
         padding: 0;
@@ -540,13 +545,15 @@
         background-color: transparent;
     }
 
-    #pgsetup .pghint {
+    #pgsetup .pghint,
+    .acsetup .pghint {
         font-size: 12px;
         color: #333;
         margin: 0 5px;
     }
 
-    #pgsetup .pgsection {
+    #pgsetup .pgsection,
+    .acsetup .pgsection {
         font-size: 16px;
         font-weight: bold;
         margin: 12px 5px 0 5px;
@@ -593,6 +600,9 @@
         <input type="button" value="RESET" onclick="reset();" />
         <input type="button" value="MULTIPLAYER" onclick="multiplayer();" />
         <input type="button" value="PARAGLIDER SETUP" onclick="togglePgSetup();" />
+        <input type="button" value="WINGSUIT SETUP" onclick="acToggle('ws');" />
+        <input type="button" value="SAILPLANE SETUP" onclick="acToggle('sp');" />
+        <input type="button" value="HANGGLIDER SETUP" onclick="acToggle('hg');" />
 
     </div>
 
@@ -841,6 +851,636 @@
         <input type="button" value="SAVE" onclick="pgSave();" />
         <input type="button" value="FLY WITH THIS WING" onclick="pgSubmit();" />
     </div>
+
+    <div id="wssetup" class="acsetup">
+        <h1 style="background-color: #f0c84a;">WINGSUIT SETUP</h1>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>LOAD SAVED SUIT</span></div>
+            <select id="ws_Saved" onchange="acLoadSelected('ws')" style="width: 90%;"></select>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>NAME</span></div>
+            <input type="text" id="ws_Name" value="My suit" maxlength="40" oninput="acChanged('ws'); document.getElementById('ws_Status').innerText = '';" style="width: 90%;">
+            <div class="pghint" id="ws_Status" style="font-weight: bold;"></div>
+        </div>
+
+            <div class="pgrow">
+                <div class="pglabel"><span>MASS</span><span class="pgvalue" id="ws_MassKgVal"></span></div>
+                <input type="range" id="ws_MassKg" min="50" max="130" step="1" value="85" oninput="acChanged('ws')">
+                <div class="pghint">Jumper + suit + rig</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BEST GLIDE</span><span class="pgvalue" id="ws_BestGlideRatioVal"></span></div>
+                <input type="range" id="ws_BestGlideRatio" min="1.5" max="4" step="0.1" value="3" oninput="acChanged('ws')">
+                <div class="pghint">Glide ratio at best-glide speed</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BEST GLIDE SPEED</span><span class="pgvalue" id="ws_BestGlideSpeedKmhVal"></span></div>
+                <input type="range" id="ws_BestGlideSpeedKmh" min="80" max="250" step="1" value="150" oninput="acChanged('ws')">
+                <div class="pghint">Airspeed along the flight path at best glide</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WING AREA</span><span class="pgvalue" id="ws_WingAreaM2Val"></span></div>
+                <input type="range" id="ws_WingAreaM2" min="0.8" max="2.5" step="0.05" value="1.6" oninput="acChanged('ws')">
+                <div class="pghint">Bigger suit = more lift, slower</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WING SPAN</span><span class="pgvalue" id="ws_WingSpanMVal"></span></div>
+                <input type="range" id="ws_WingSpanM" min="1.4" max="2.4" step="0.05" value="1.9" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL RATE</span><span class="pgvalue" id="ws_MaxRollRateDegSVal"></span></div>
+                <input type="range" id="ws_MaxRollRateDegS" min="20" max="200" step="5" value="90" oninput="acChanged('ws')">
+                <div class="pghint">Roll rate at full input, at best-glide speed</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH RANGE</span><span class="pgvalue" id="ws_PitchRangeDegVal"></span></div>
+                <input type="range" id="ws_PitchRangeDeg" min="3" max="20" step="0.5" value="11" oninput="acChanged('ws')">
+                <div class="pghint">Angle-of-attack change at full pitch input</div>
+            </div>
+        <div class="pgsection">ADVANCED</div>
+        <input type="button" value="SHOW ADVANCED" onclick="acToggleAdvanced('ws', this)" />
+        <div id="ws_Advanced" style="display:none;">
+            <div class="pgrow">
+                <div class="pglabel"><span>REFERENCE CHORD</span><span class="pgvalue" id="ws_ReferenceChordMVal"></span></div>
+                <input type="range" id="ws_ReferenceChordM" min="0.5" max="1.5" step="0.05" value="0.9" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA ROLL</span><span class="pgvalue" id="ws_InertiaXVal"></span></div>
+                <input type="range" id="ws_InertiaX" min="3" max="40" step="0.5" value="12" oninput="acChanged('ws')">
+                <div class="pghint">Higher = slower roll response</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA PITCH</span><span class="pgvalue" id="ws_InertiaYVal"></span></div>
+                <input type="range" id="ws_InertiaY" min="5" max="60" step="0.5" value="23" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA YAW</span><span class="pgvalue" id="ws_InertiaZVal"></span></div>
+                <input type="range" id="ws_InertiaZ" min="5" max="80" step="0.5" value="30" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INFLATION START</span><span class="pgvalue" id="ws_InflationStartSpeedKmhVal"></span></div>
+                <input type="range" id="ws_InflationStartSpeedKmh" min="20" max="100" step="1" value="50" oninput="acChanged('ws')">
+                <div class="pghint">Airspeed where the suit starts to pressurize</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>FULL FLIGHT SPEED</span><span class="pgvalue" id="ws_FullFlightSpeedKmhVal"></span></div>
+                <input type="range" id="ws_FullFlightSpeedKmh" min="50" max="160" step="1" value="100" oninput="acChanged('ws')">
+                <div class="pghint">Suit fully pressurized, full control</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INFLATION TIME</span><span class="pgvalue" id="ws_InflationTimeVal"></span></div>
+                <input type="range" id="ws_InflationTime" min="0.1" max="3" step="0.1" value="0.8" oninput="acChanged('ws')">
+                <div class="pghint">Time for the suit to fill / deflate</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BODY LIFT</span><span class="pgvalue" id="ws_BodyCLVal"></span></div>
+                <input type="range" id="ws_BodyCL" min="0" max="1" step="0.05" value="0.3" oninput="acChanged('ws')">
+                <div class="pghint">Lift of the uninflated body</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DRAG AREA HEAD-DOWN</span><span class="pgvalue" id="ws_DragAreaHeadDownM2Val"></span></div>
+                <input type="range" id="ws_DragAreaHeadDownM2" min="0.05" max="0.6" step="0.01" value="0.2" oninput="acChanged('ws')">
+                <div class="pghint">Uninflated body, head first</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DRAG AREA FLAT</span><span class="pgvalue" id="ws_DragAreaFlatM2Val"></span></div>
+                <input type="range" id="ws_DragAreaFlatM2" min="0.2" max="1.2" step="0.01" value="0.5" oninput="acChanged('ws')">
+                <div class="pghint">Uninflated body, falling flat</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL ANGLE</span><span class="pgvalue" id="ws_StallAlphaDegVal"></span></div>
+                <input type="range" id="ws_StallAlphaDeg" min="12" max="35" step="0.5" value="22" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL SHARPNESS</span><span class="pgvalue" id="ws_StallSharpnessDegVal"></span></div>
+                <input type="range" id="ws_StallSharpnessDeg" min="0.5" max="6" step="0.1" value="2" oninput="acChanged('ws')">
+                <div class="pghint">Low = sudden stall, high = gradual</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>POST-STALL LIFT</span><span class="pgvalue" id="ws_PostStallCLVal"></span></div>
+                <input type="range" id="ws_PostStallCL" min="0.1" max="1.5" step="0.05" value="0.8" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>POST-STALL DRAG</span><span class="pgvalue" id="ws_PostStallCDVal"></span></div>
+                <input type="range" id="ws_PostStallCD" min="0.3" max="2" step="0.05" value="1" oninput="acChanged('ws')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH STABILITY</span><span class="pgvalue" id="ws_PitchStabilityVal"></span></div>
+                <input type="range" id="ws_PitchStability" min="-3" max="-0.1" step="0.05" value="-0.8" oninput="acChanged('ws')">
+                <div class="pghint">More negative = returns to trim faster</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH DAMPING</span><span class="pgvalue" id="ws_PitchDampingVal"></span></div>
+                <input type="range" id="ws_PitchDamping" min="-30" max="-1" step="0.5" value="-8" oninput="acChanged('ws')">
+                <div class="pghint">More negative = less pitch oscillation</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL DAMPING</span><span class="pgvalue" id="ws_RollDampingVal"></span></div>
+                <input type="range" id="ws_RollDamping" min="-1.5" max="-0.05" step="0.01" value="-0.4" oninput="acChanged('ws')">
+                <div class="pghint">More negative = resists rolling</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DIHEDRAL EFFECT</span><span class="pgvalue" id="ws_DihedralEffectVal"></span></div>
+                <input type="range" id="ws_DihedralEffect" min="-0.3" max="0" step="0.005" value="-0.05" oninput="acChanged('ws')">
+                <div class="pghint">More negative = levels the wings in sideslip</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW STABILITY</span><span class="pgvalue" id="ws_YawStabilityVal"></span></div>
+                <input type="range" id="ws_YawStability" min="0" max="0.4" step="0.005" value="0.1" oninput="acChanged('ws')">
+                <div class="pghint">Weathercock stability</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW DAMPING</span><span class="pgvalue" id="ws_YawDampingVal"></span></div>
+                <input type="range" id="ws_YawDamping" min="-0.6" max="-0.01" step="0.005" value="-0.15" oninput="acChanged('ws')">
+                <div class="pghint">More negative = resists turning</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SIDE FORCE</span><span class="pgvalue" id="ws_SideForceVal"></span></div>
+                <input type="range" id="ws_SideForce" min="-1" max="0" step="0.05" value="-0.3" oninput="acChanged('ws')">
+                <div class="pghint">Side force per sideslip</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WORLD ORIGIN ALTITUDE</span><span class="pgvalue" id="ws_WorldOriginAltitudeMVal"></span></div>
+                <input type="range" id="ws_WorldOriginAltitudeM" min="-500" max="5000" step="10" value="0" oninput="acChanged('ws')">
+                <div class="pghint">Sea-level height of the map origin (air density)</div>
+            </div>
+        </div>
+        <br>
+        <input type="button" value="RESET TO DEFAULTS" onclick="acReset('ws');" />
+        <input type="button" value="SAVE" onclick="acSave('ws');" />
+        <input type="button" value="FLY WITH THIS SUIT" onclick="acSubmit('ws');" />
+    </div>
+
+    <div id="spsetup" class="acsetup">
+        <h1 style="background-color: #f0c84a;">SAILPLANE SETUP</h1>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>LOAD SAVED GLIDER</span></div>
+            <select id="sp_Saved" onchange="acLoadSelected('sp')" style="width: 90%;"></select>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>NAME</span></div>
+            <input type="text" id="sp_Name" value="My glider" maxlength="40" oninput="acChanged('sp'); document.getElementById('sp_Status').innerText = '';" style="width: 90%;">
+            <div class="pghint" id="sp_Status" style="font-weight: bold;"></div>
+        </div>
+
+            <div class="pgrow">
+                <div class="pglabel"><span>MASS</span><span class="pgvalue" id="sp_MassKgVal"></span></div>
+                <input type="range" id="sp_MassKg" min="200" max="850" step="5" value="400" oninput="acChanged('sp')">
+                <div class="pghint">Glider + pilot + water ballast</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WING AREA</span><span class="pgvalue" id="sp_WingAreaM2Val"></span></div>
+                <input type="range" id="sp_WingAreaM2" min="8" max="20" step="0.1" value="10.5" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WING SPAN</span><span class="pgvalue" id="sp_WingSpanMVal"></span></div>
+                <input type="range" id="sp_WingSpanM" min="10" max="30" step="0.5" value="15" oninput="acChanged('sp')">
+                <div class="pghint">15 m Standard, 18 m, 20 m two-seater, open class</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>TRIM RANGE</span><span class="pgvalue" id="sp_TrimAuthorityVal"></span></div>
+                <input type="range" id="sp_TrimAuthority" min="0" max="1" step="0.05" value="0.3" oninput="acChanged('sp')">
+                <div class="pghint">How much elevator the trim lever can command</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PHUGOID DAMPING</span><span class="pgvalue" id="sp_PhugoidDampingVal"></span></div>
+                <input type="range" id="sp_PhugoidDamping" min="0" max="2" step="0.05" value="0.5" oninput="acChanged('sp')">
+                <div class="pghint">0 = realistic, 0.5 = calm, >1 fights pull inputs</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ENGINE THRUST</span><span class="pgvalue" id="sp_MaxStaticThrustNVal"></span></div>
+                <input type="range" id="sp_MaxStaticThrustN" min="0" max="3000" step="50" value="0" oninput="acChanged('sp')">
+                <div class="pghint">0 = pure glider</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><label><input type="checkbox" id="sp_bRetractableEngine" onchange="acChanged('sp')"> RETRACTABLE ENGINE (PYLON)</label></div>
+                <div class="pghint">Thrust only with the pylon out; pylon adds drag</div>
+            </div>
+        <div class="pgsection">ADVANCED</div>
+        <input type="button" value="SHOW ADVANCED" onclick="acToggleAdvanced('sp', this)" />
+        <div id="sp_Advanced" style="display:none;">
+            <div class="pgrow">
+                <div class="pglabel"><span>MEAN CHORD</span><span class="pgvalue" id="sp_MeanChordMVal"></span></div>
+                <input type="range" id="sp_MeanChordM" min="0.4" max="1.5" step="0.01" value="0.7" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SPAN EFFICIENCY</span><span class="pgvalue" id="sp_OswaldEfficiencyVal"></span></div>
+                <input type="range" id="sp_OswaldEfficiency" min="0.6" max="1" step="0.01" value="0.9" oninput="acChanged('sp')">
+                <div class="pghint">Induced drag factor</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA ROLL</span><span class="pgvalue" id="sp_InertiaXVal"></span></div>
+                <input type="range" id="sp_InertiaX" min="500" max="8000" step="50" value="1800" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA PITCH</span><span class="pgvalue" id="sp_InertiaYVal"></span></div>
+                <input type="range" id="sp_InertiaY" min="200" max="3000" step="25" value="700" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA YAW</span><span class="pgvalue" id="sp_InertiaZVal"></span></div>
+                <input type="range" id="sp_InertiaZ" min="500" max="10000" step="50" value="2500" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>CL0</span><span class="pgvalue" id="sp_CL0Val"></span></div>
+                <input type="range" id="sp_CL0" min="0" max="0.8" step="0.01" value="0.3" oninput="acChanged('sp')">
+                <div class="pghint">Lift at zero angle of attack</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>LIFT SLOPE</span><span class="pgvalue" id="sp_CLAlphaVal"></span></div>
+                <input type="range" id="sp_CLAlpha" min="4" max="6.5" step="0.05" value="5.7" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>CL MAX</span><span class="pgvalue" id="sp_CLMaxVal"></span></div>
+                <input type="range" id="sp_CLMax" min="0.9" max="2" step="0.05" value="1.4" oninput="acChanged('sp')">
+                <div class="pghint">Stall</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>CL MIN</span><span class="pgvalue" id="sp_CLMinVal"></span></div>
+                <input type="range" id="sp_CLMin" min="-1.5" max="-0.3" step="0.05" value="-0.8" oninput="acChanged('sp')">
+                <div class="pghint">Negative stall</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL SHARPNESS</span><span class="pgvalue" id="sp_StallSharpnessVal"></span></div>
+                <input type="range" id="sp_StallSharpness" min="0.005" max="0.1" step="0.005" value="0.03" oninput="acChanged('sp')">
+                <div class="pghint">Low = sudden stall</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PROFILE DRAG</span><span class="pgvalue" id="sp_CD0Val"></span></div>
+                <input type="range" id="sp_CD0" min="0.005" max="0.03" step="0.0005" value="0.01" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SIDESLIP DRAG</span><span class="pgvalue" id="sp_CDBetaVal"></span></div>
+                <input type="range" id="sp_CDBeta" min="0" max="1" step="0.05" value="0.3" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SIDE FORCE</span><span class="pgvalue" id="sp_CYBetaVal"></span></div>
+                <input type="range" id="sp_CYBeta" min="-1" max="0" step="0.05" value="-0.4" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>RUDDER SIDE FORCE</span><span class="pgvalue" id="sp_CYRudderVal"></span></div>
+                <input type="range" id="sp_CYRudder" min="-0.3" max="0" step="0.005" value="-0.1" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>AIRBRAKE DRAG</span><span class="pgvalue" id="sp_CDAirbrakeVal"></span></div>
+                <input type="range" id="sp_CDAirbrake" min="0" max="0.15" step="0.005" value="0.04" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>AIRBRAKE LIFT LOSS</span><span class="pgvalue" id="sp_AirbrakeLiftLossVal"></span></div>
+                <input type="range" id="sp_AirbrakeLiftLoss" min="0" max="0.5" step="0.01" value="0.1" oninput="acChanged('sp')">
+                <div class="pghint">Share of lift lost with full airbrakes</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>AIRBRAKE PITCH</span><span class="pgvalue" id="sp_CmAirbrakeVal"></span></div>
+                <input type="range" id="sp_CmAirbrake" min="-0.05" max="0.05" step="0.001" value="0" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ZERO-THRUST SPEED</span><span class="pgvalue" id="sp_ZeroThrustSpeedKmhVal"></span></div>
+                <input type="range" id="sp_ZeroThrustSpeedKmh" min="100" max="350" step="5" value="220" oninput="acChanged('sp')">
+                <div class="pghint">Propeller stops pulling at this speed</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>THRUST LINE HEIGHT</span><span class="pgvalue" id="sp_ThrustLineHeightMVal"></span></div>
+                <input type="range" id="sp_ThrustLineHeightM" min="-0.5" max="1.5" step="0.05" value="0" oninput="acChanged('sp')">
+                <div class="pghint">Pylon ~1.0 (power pitches nose down), FES ~0</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PYLON DRAG</span><span class="pgvalue" id="sp_CDEngineDeployedVal"></span></div>
+                <input type="range" id="sp_CDEngineDeployed" min="0" max="0.05" step="0.001" value="0.012" oninput="acChanged('sp')">
+                <div class="pghint">Extra drag of the extended pylon</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>CM0</span><span class="pgvalue" id="sp_Cm0Val"></span></div>
+                <input type="range" id="sp_Cm0" min="0" max="0.3" step="0.001" value="0.117" oninput="acChanged('sp')">
+                <div class="pghint">Pitch moment at zero angle of attack (trim speed)</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH STABILITY</span><span class="pgvalue" id="sp_CmAlphaVal"></span></div>
+                <input type="range" id="sp_CmAlpha" min="-4" max="-0.5" step="0.05" value="-2" oninput="acChanged('sp')">
+                <div class="pghint">More negative = stiffer in pitch</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH DAMPING</span><span class="pgvalue" id="sp_CmQVal"></span></div>
+                <input type="range" id="sp_CmQ" min="-80" max="-5" step="1" value="-35" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ELEVATOR POWER</span><span class="pgvalue" id="sp_CmElevatorVal"></span></div>
+                <input type="range" id="sp_CmElevator" min="0.1" max="0.8" step="0.01" value="0.34" oninput="acChanged('sp')">
+                <div class="pghint">Full back stick just reaches the stall</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PHUGOID TIME</span><span class="pgvalue" id="sp_PhugoidTimeConstantVal"></span></div>
+                <input type="range" id="sp_PhugoidTimeConstant" min="5" max="40" step="1" value="15" oninput="acChanged('sp')">
+                <div class="pghint">Keep well above the phugoid period (~15 s)</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DIHEDRAL EFFECT</span><span class="pgvalue" id="sp_ClBetaVal"></span></div>
+                <input type="range" id="sp_ClBeta" min="-0.3" max="0" step="0.005" value="-0.12" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL DAMPING</span><span class="pgvalue" id="sp_ClPVal"></span></div>
+                <input type="range" id="sp_ClP" min="-1.5" max="-0.1" step="0.01" value="-0.6" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALLED ROLL DAMPING</span><span class="pgvalue" id="sp_ClPStalledVal"></span></div>
+                <input type="range" id="sp_ClPStalled" min="-0.5" max="0.5" step="0.01" value="0.2" oninput="acChanged('sp')">
+                <div class="pghint">Positive = autorotation (spins)</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL FROM YAW RATE</span><span class="pgvalue" id="sp_ClRVal"></span></div>
+                <input type="range" id="sp_ClR" min="0" max="0.2" step="0.005" value="0.06" oninput="acChanged('sp')">
+                <div class="pghint">Too high = overbanking</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>AILERON POWER</span><span class="pgvalue" id="sp_ClAileronVal"></span></div>
+                <input type="range" id="sp_ClAileron" min="0.01" max="0.15" step="0.005" value="0.06" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW STABILITY</span><span class="pgvalue" id="sp_CnBetaVal"></span></div>
+                <input type="range" id="sp_CnBeta" min="0" max="0.2" step="0.005" value="0.09" oninput="acChanged('sp')">
+                <div class="pghint">Weathercock stability</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW DAMPING</span><span class="pgvalue" id="sp_CnRVal"></span></div>
+                <input type="range" id="sp_CnR" min="-0.3" max="-0.01" step="0.005" value="-0.1" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ADVERSE YAW (ROLL RATE)</span><span class="pgvalue" id="sp_CnPVal"></span></div>
+                <input type="range" id="sp_CnP" min="-0.1" max="0.05" step="0.005" value="-0.03" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ADVERSE YAW (AILERON)</span><span class="pgvalue" id="sp_CnAileronVal"></span></div>
+                <input type="range" id="sp_CnAileron" min="-0.03" max="0.01" step="0.001" value="-0.008" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>RUDDER POWER</span><span class="pgvalue" id="sp_CnRudderVal"></span></div>
+                <input type="range" id="sp_CnRudder" min="0" max="0.06" step="0.001" value="0.025" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WORLD ORIGIN ALTITUDE</span><span class="pgvalue" id="sp_WorldOriginAltitudeMVal"></span></div>
+                <input type="range" id="sp_WorldOriginAltitudeM" min="-500" max="5000" step="10" value="0" oninput="acChanged('sp')">
+                <div class="pghint">Sea-level height of the map origin (air density)</div>
+            </div>
+            <div class="pgsection">LANDING GEAR</div>
+            <div class="pgrow">
+                <div class="pglabel"><span>MAIN WHEEL POSITION</span><span class="pgvalue" id="sp_MainWheelPositionMXVal"></span></div>
+                <input type="range" id="sp_MainWheelPositionMX" min="-1" max="1" step="0.05" value="0.1" oninput="acChanged('sp')">
+                <div class="pghint">Ahead (+) / behind (-) the CG</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>MAIN WHEEL HEIGHT</span><span class="pgvalue" id="sp_MainWheelPositionMZVal"></span></div>
+                <input type="range" id="sp_MainWheelPositionMZ" min="-1.5" max="0" step="0.05" value="-0.65" oninput="acChanged('sp')">
+                <div class="pghint">Below the CG</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>TAIL WHEEL POSITION</span><span class="pgvalue" id="sp_TailWheelPositionMXVal"></span></div>
+                <input type="range" id="sp_TailWheelPositionMX" min="-8" max="-2" step="0.1" value="-4.6" oninput="acChanged('sp')">
+                <div class="pghint">Behind the CG</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>TAIL WHEEL HEIGHT</span><span class="pgvalue" id="sp_TailWheelPositionMZVal"></span></div>
+                <input type="range" id="sp_TailWheelPositionMZ" min="-1.5" max="0.5" step="0.05" value="-0.35" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>NOSE SKID POSITION</span><span class="pgvalue" id="sp_NoseSkidPositionMXVal"></span></div>
+                <input type="range" id="sp_NoseSkidPositionMX" min="0" max="4" step="0.1" value="1.6" oninput="acChanged('sp')">
+                <div class="pghint">Ahead of the CG</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>NOSE SKID HEIGHT</span><span class="pgvalue" id="sp_NoseSkidPositionMZVal"></span></div>
+                <input type="range" id="sp_NoseSkidPositionMZ" min="-1.5" max="0.5" step="0.05" value="-0.5" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WINGTIP HEIGHT</span><span class="pgvalue" id="sp_WingTipHeightMVal"></span></div>
+                <input type="range" id="sp_WingTipHeightM" min="-0.5" max="1.5" step="0.05" value="0.2" oninput="acChanged('sp')">
+                <div class="pghint">Higher = more bank before a tip touches</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>MAIN WHEEL SPRING</span><span class="pgvalue" id="sp_MainWheelStiffnessVal"></span></div>
+                <input type="range" id="sp_MainWheelStiffness" min="10000" max="300000" step="5000" value="90000" oninput="acChanged('sp')">
+                <div class="pghint">Soft = sinks in and rocks</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>TAIL WHEEL SPRING</span><span class="pgvalue" id="sp_TailWheelStiffnessVal"></span></div>
+                <input type="range" id="sp_TailWheelStiffness" min="5000" max="150000" step="2500" value="30000" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SKID SPRING</span><span class="pgvalue" id="sp_SkidStiffnessVal"></span></div>
+                <input type="range" id="sp_SkidStiffness" min="5000" max="100000" step="2500" value="20000" oninput="acChanged('sp')">
+                <div class="pghint">Nose skid and wingtips</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>GEAR DAMPING</span><span class="pgvalue" id="sp_GearDampingRatioVal"></span></div>
+                <input type="range" id="sp_GearDampingRatio" min="0.1" max="1.5" step="0.05" value="0.6" oninput="acChanged('sp')">
+                <div class="pghint">Low = bouncy landings</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLLING FRICTION</span><span class="pgvalue" id="sp_RollingFrictionVal"></span></div>
+                <input type="range" id="sp_RollingFriction" min="0.01" max="0.2" step="0.005" value="0.05" oninput="acChanged('sp')">
+                <div class="pghint">Grass ~0.05, asphalt ~0.02</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WHEEL SIDE GRIP</span><span class="pgvalue" id="sp_WheelSideFrictionVal"></span></div>
+                <input type="range" id="sp_WheelSideFriction" min="0.1" max="1.5" step="0.05" value="0.8" oninput="acChanged('sp')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WHEEL BRAKE</span><span class="pgvalue" id="sp_WheelBrakeFrictionVal"></span></div>
+                <input type="range" id="sp_WheelBrakeFriction" min="0" max="1" step="0.05" value="0.25" oninput="acChanged('sp')">
+                <div class="pghint">Extra friction at full wheel brake</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SKID FRICTION</span><span class="pgvalue" id="sp_SkidFrictionVal"></span></div>
+                <input type="range" id="sp_SkidFriction" min="0.1" max="1.2" step="0.05" value="0.5" oninput="acChanged('sp')">
+                <div class="pghint">Nose skid and wingtips sliding on the ground</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><label><input type="checkbox" id="sp_bAirbrakesBrakeWheel" checked onchange="acChanged('sp')"> FULL AIRBRAKE = WHEEL BRAKE</label></div>
+                <div class="pghint">Last 20% of the airbrake lever brakes the wheel</div>
+            </div>
+        </div>
+        <br>
+        <input type="button" value="RESET TO DEFAULTS" onclick="acReset('sp');" />
+        <input type="button" value="SAVE" onclick="acSave('sp');" />
+        <input type="button" value="FLY WITH THIS GLIDER" onclick="acSubmit('sp');" />
+    </div>
+
+    <div id="hgsetup" class="acsetup">
+        <h1 style="background-color: #f0c84a;">HANGGLIDER SETUP</h1>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>LOAD SAVED GLIDER</span></div>
+            <select id="hg_Saved" onchange="acLoadSelected('hg')" style="width: 90%;"></select>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>NAME</span></div>
+            <input type="text" id="hg_Name" value="My hang glider" maxlength="40" oninput="acChanged('hg'); document.getElementById('hg_Status').innerText = '';" style="width: 90%;">
+            <div class="pghint" id="hg_Status" style="font-weight: bold;"></div>
+        </div>
+
+            <div class="pgrow">
+                <div class="pglabel"><span>PILOT WEIGHT</span><span class="pgvalue" id="hg_PilotWeightKgVal"></span></div>
+                <input type="range" id="hg_PilotWeightKg" min="40" max="130" step="1" value="80" oninput="acChanged('hg')">
+                <div class="pghint">Pilot + harness + gear</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>GLIDER MASS</span><span class="pgvalue" id="hg_GliderMassKgVal"></span></div>
+                <input type="range" id="hg_GliderMassKg" min="15" max="45" step="1" value="30" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WING AREA</span><span class="pgvalue" id="hg_WingAreaM2Val"></span></div>
+                <input type="range" id="hg_WingAreaM2" min="11" max="18" step="0.1" value="14" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WING SPAN</span><span class="pgvalue" id="hg_WingSpanMVal"></span></div>
+                <input type="range" id="hg_WingSpanM" min="8" max="12" step="0.1" value="10" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>TRIM SPEED</span><span class="pgvalue" id="hg_TrimSpeedKmhVal"></span></div>
+                <input type="range" id="hg_TrimSpeedKmh" min="28" max="50" step="0.5" value="37" oninput="acChanged('hg')">
+                <div class="pghint">Hands-off speed</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BEST GLIDE</span><span class="pgvalue" id="hg_BestGlideRatioVal"></span></div>
+                <input type="range" id="hg_BestGlideRatio" min="6" max="20" step="0.5" value="13" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>BEST GLIDE SPEED</span><span class="pgvalue" id="hg_BestGlideSpeedKmhVal"></span></div>
+                <input type="range" id="hg_BestGlideSpeedKmh" min="30" max="60" step="0.5" value="42" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL SPEED</span><span class="pgvalue" id="hg_StallSpeedKmhVal"></span></div>
+                <input type="range" id="hg_StallSpeedKmh" min="20" max="35" step="0.5" value="27" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>MAX SPEED</span><span class="pgvalue" id="hg_MaxSpeedKmhVal"></span></div>
+                <input type="range" id="hg_MaxSpeedKmh" min="50" max="130" step="1" value="85" oninput="acChanged('hg')">
+                <div class="pghint">Bar fully pulled in</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL RATE</span><span class="pgvalue" id="hg_MaxRollRateDegSVal"></span></div>
+                <input type="range" id="hg_MaxRollRateDegS" min="10" max="60" step="1" value="30" oninput="acChanged('hg')">
+                <div class="pghint">Roll rate at full weight shift, at trim speed</div>
+            </div>
+        <div class="pgsection">ADVANCED</div>
+        <input type="button" value="SHOW ADVANCED" onclick="acToggleAdvanced('hg', this)" />
+        <div id="hg_Advanced" style="display:none;">
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA ROLL</span><span class="pgvalue" id="hg_InertiaXVal"></span></div>
+                <input type="range" id="hg_InertiaX" min="100" max="800" step="10" value="300" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA PITCH</span><span class="pgvalue" id="hg_InertiaYVal"></span></div>
+                <input type="range" id="hg_InertiaY" min="40" max="400" step="5" value="120" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>INERTIA YAW</span><span class="pgvalue" id="hg_InertiaZVal"></span></div>
+                <input type="range" id="hg_InertiaZ" min="100" max="900" step="10" value="350" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ZERO-LIFT ANGLE</span><span class="pgvalue" id="hg_ZeroLiftAlphaDegVal"></span></div>
+                <input type="range" id="hg_ZeroLiftAlphaDeg" min="-10" max="0" step="0.5" value="-6" oninput="acChanged('hg')">
+                <div class="pghint">Billowed sail: negative</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALL SHARPNESS</span><span class="pgvalue" id="hg_StallSharpnessDegVal"></span></div>
+                <input type="range" id="hg_StallSharpnessDeg" min="0.5" max="5" step="0.1" value="1.5" oninput="acChanged('hg')">
+                <div class="pghint">Low = sudden stall</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PUSH-OUT MARGIN</span><span class="pgvalue" id="hg_PushOutMarginDegVal"></span></div>
+                <input type="range" id="hg_PushOutMarginDeg" min="0" max="8" step="0.5" value="3" oninput="acChanged('hg')">
+                <div class="pghint">How far past the stall a full push-out goes</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>POST-STALL LIFT</span><span class="pgvalue" id="hg_PostStallCLVal"></span></div>
+                <input type="range" id="hg_PostStallCL" min="0.1" max="1.5" step="0.05" value="0.8" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>POST-STALL DRAG</span><span class="pgvalue" id="hg_PostStallCDVal"></span></div>
+                <input type="range" id="hg_PostStallCD" min="0.3" max="2" step="0.05" value="1.2" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WEIGHT SHIFT MIN G</span><span class="pgvalue" id="hg_WeightShiftMinGVal"></span></div>
+                <input type="range" id="hg_WeightShiftMinG" min="0" max="1" step="0.05" value="0.5" oninput="acChanged('hg')">
+                <div class="pghint">Below this load the pilot floats, no weight shift</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH STABILITY</span><span class="pgvalue" id="hg_PitchStabilityVal"></span></div>
+                <input type="range" id="hg_PitchStability" min="-3" max="-0.1" step="0.05" value="-1" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PITCH DAMPING</span><span class="pgvalue" id="hg_PitchDampingVal"></span></div>
+                <input type="range" id="hg_PitchDamping" min="-80" max="-5" step="1" value="-40" oninput="acChanged('hg')">
+                <div class="pghint">Sail damping; keeps stall recoveries short</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL DAMPING</span><span class="pgvalue" id="hg_RollDampingVal"></span></div>
+                <input type="range" id="hg_RollDamping" min="-1.5" max="-0.05" step="0.01" value="-0.5" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>STALLED ROLL DAMPING</span><span class="pgvalue" id="hg_StalledRollDampingVal"></span></div>
+                <input type="range" id="hg_StalledRollDamping" min="-0.5" max="0.5" step="0.01" value="0.2" oninput="acChanged('hg')">
+                <div class="pghint">Positive = wing drop when stalled</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DIHEDRAL EFFECT</span><span class="pgvalue" id="hg_DihedralEffectVal"></span></div>
+                <input type="range" id="hg_DihedralEffect" min="-0.3" max="0" step="0.005" value="-0.08" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ROLL FROM YAW RATE</span><span class="pgvalue" id="hg_RollFromYawRateVal"></span></div>
+                <input type="range" id="hg_RollFromYawRate" min="0" max="0.3" step="0.005" value="0.1" oninput="acChanged('hg')">
+                <div class="pghint">Too high = overbanking</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW STABILITY</span><span class="pgvalue" id="hg_YawStabilityVal"></span></div>
+                <input type="range" id="hg_YawStability" min="0" max="0.2" step="0.005" value="0.05" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>YAW DAMPING</span><span class="pgvalue" id="hg_YawDampingVal"></span></div>
+                <input type="range" id="hg_YawDamping" min="-0.4" max="-0.01" step="0.005" value="-0.1" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ADVERSE YAW</span><span class="pgvalue" id="hg_AdverseYawVal"></span></div>
+                <input type="range" id="hg_AdverseYaw" min="-0.1" max="0.05" step="0.005" value="-0.03" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SIDE FORCE</span><span class="pgvalue" id="hg_SideForceVal"></span></div>
+                <input type="range" id="hg_SideForce" min="-1" max="0" step="0.05" value="-0.3" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DROGUE DRAG AREA</span><span class="pgvalue" id="hg_DrogueDragAreaM2Val"></span></div>
+                <input type="range" id="hg_DrogueDragAreaM2" min="0" max="3" step="0.1" value="1" oninput="acChanged('hg')">
+                <div class="pghint">~1 m chute = 1.0</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DROGUE OPEN TIME</span><span class="pgvalue" id="hg_DrogueOpenTimeVal"></span></div>
+                <input type="range" id="hg_DrogueOpenTime" min="0.2" max="3" step="0.1" value="1" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>DROGUE COLLAPSE TIME</span><span class="pgvalue" id="hg_DrogueCollapseTimeVal"></span></div>
+                <input type="range" id="hg_DrogueCollapseTime" min="0.1" max="2" step="0.1" value="0.3" oninput="acChanged('hg')">
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>PILOT HANG DEPTH</span><span class="pgvalue" id="hg_PilotHangDepthMVal"></span></div>
+                <input type="range" id="hg_PilotHangDepthM" min="0.5" max="2" step="0.05" value="1.2" oninput="acChanged('hg')">
+                <div class="pghint">Pilot below the hang point</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>WORLD ORIGIN ALTITUDE</span><span class="pgvalue" id="hg_WorldOriginAltitudeMVal"></span></div>
+                <input type="range" id="hg_WorldOriginAltitudeM" min="-500" max="5000" step="10" value="0" oninput="acChanged('hg')">
+                <div class="pghint">Sea-level height of the map origin (air density)</div>
+            </div>
+        </div>
+        <br>
+        <input type="button" value="RESET TO DEFAULTS" onclick="acReset('hg');" />
+        <input type="button" value="SAVE" onclick="acSave('hg');" />
+        <input type="button" value="FLY WITH THIS GLIDER" onclick="acSubmit('hg');" />
+    </div>
     <div id="task"><br>
         <h1> SELECT A TASK</h1><select id="tasklist" onchange="loadtask()"></select>
     </div><br>
@@ -878,6 +1518,7 @@
                         <option value="Paraglider">Paraglider</option>
                         <option value="Hangglider" >Hangglider</option>
                         <option value="Glider" >Glider</option>
+                        <option value="Wingsuit">Wingsuit</option>
                         <option value="Spectator">Spectator</option>
                     </select>
                     <h3>To create a task, first click on the takoff location on the map then press the SET START
@@ -1441,6 +2082,9 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         console.log(taskCylinder[0])
         var outjson = { "name": name, "description": description, "wdescription": wdescription, "creator": creator, "time": timestringtoInt(ttime + ":00"), "aircraft": aircraft, "winddir": wdir, "tofflat": takeoff.getLatLng()["lat"], "tofflon": takeoff.getLatLng()["lng"], "cylinder": taskCylinder, "beziers": [], "cloudtresh":cltr ,"turbulence": turb,"tdiam":tdiam, "track": track}
         outjson["paraglider"] = getParagliderParams();
+        for (const t in AC) {
+            outjson[AC[t].json] = acGetParams(t); // "wingsuit", "sailplane", "hangglider"
+        }
         for (let i = 0; i < collection.length; i++) {
             var thisBezier = { "name": collection[i].getAttribute("name"), "xaxis": collection[i].getAttribute("xaxis"), "yaxis": collection[i].getAttribute("yaxis"), "xmin": collection[i].getAttribute("xmin"), "ymin": collection[i].getAttribute("ymin"), "xmax": collection[i].getAttribute("xmax"), "ymax": collection[i].getAttribute("ymax"), "p0x": collection[i].getAttribute("p0x"), "p0y": collection[i].getAttribute("p0y"), "p1x": collection[i].getAttribute("p1x"), "p1y": collection[i].getAttribute("p1y"), "p2x": collection[i].getAttribute("p2x"), "p2y": collection[i].getAttribute("p2y"), "p3x": collection[i].getAttribute("p3x"), "p3y": collection[i].getAttribute("p3y"), "p4x": collection[i].getAttribute("p4x"), "p4y": collection[i].getAttribute("p4y"), "p5x": collection[i].getAttribute("p5x"), "p5y": collection[i].getAttribute("p5y"), "p6x": collection[i].getAttribute("p6x"), "p6y": collection[i].getAttribute("p6y") };
             outjson["beziers"].push(thisBezier);
@@ -1558,6 +2202,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     function togglePgSetup() {
         const panel = document.getElementById("pgsetup");
+        acCloseAll();
         panel.style.display = panel.style.display === "block" ? "none" : "block";
         if (panel.style.display === "block") {
             ue4("getPGlist", {}); // Unreal answers with ue.interface.pglist
@@ -1747,6 +2392,172 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         try { saved = JSON.parse(localStorage.getItem(PG_STORAGE_KEY)); } catch (e) { }
         setParagliderParams(saved);
         populatePgList(pgSavedNames, "");
+    })();
+
+    // ---------------- Wingsuit / sailplane / hang glider setup ----------------
+    // One panel per aircraft (ids <t>_<Field>, t = ws / sp / hg). Keys match the fields of FWingsuitParams,
+    // FSailplaneParams and FHangGliderParams; "Inertia" is sent as {"X":..,"Y":..,"Z":..}. Name is ignored by the
+    // C++ converters (returned as OutName).
+    // Page -> Unreal: ue4(ev.list, {}) when the panel opens, ue4(ev.load, {"name": ...}), ue4(ev.save, params),
+    //                 ue4(ev.submit, params) for "FLY WITH THIS ...".
+    // Unreal -> page: ue.interface[ue.list]({"wings": [names]}), ue.interface[ue.param](params)
+    // GENERATED by aircraft_setup.py - edit the field table there.
+    const AC = {"ws":
+        {"json":"wingsuit","name":"My suit","noun":"suit","storage":"cloudbase.wingsuit","ev":{"list":"getWSlist","load":"loadWSparam","save":"saveWSparam","submit":"WSparam"},"ue":{"list":"wslist","param":"wsparam"},"fields":[{"id":"MassKg","key":"MassKg","def":85,"digits":0,"unit":" kg"},{"id":"BestGlideRatio","key":"BestGlideRatio","def":3,"digits":1,"unit":""},{"id":"BestGlideSpeedKmh","key":"BestGlideSpeedKmh","def":150,"digits":0,"unit":" km/h"},{"id":"WingAreaM2","key":"WingAreaM2","def":1.6,"digits":2,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":1.9,"digits":2,"unit":" m"},{"id":"MaxRollRateDegS","key":"MaxRollRateDegS","def":90,"digits":0,"unit":" deg/s"},{"id":"PitchRangeDeg","key":"PitchRangeDeg","def":11,"digits":1,"unit":" deg"},{"id":"ReferenceChordM","key":"ReferenceChordM","def":0.9,"digits":2,"unit":" m"},{"id":"InertiaX","key":"Inertia","def":12,"digits":1,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":23,"digits":1,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":30,"digits":1,"unit":" kg m\u00b2","comp":"Z"},{"id":"InflationStartSpeedKmh","key":"InflationStartSpeedKmh","def":50,"digits":0,"unit":" km/h"},{"id":"FullFlightSpeedKmh","key":"FullFlightSpeedKmh","def":100,"digits":0,"unit":" km/h"},{"id":"InflationTime","key":"InflationTime","def":0.8,"digits":1,"unit":" s"},{"id":"BodyCL","key":"BodyCL","def":0.3,"digits":2,"unit":""},{"id":"DragAreaHeadDownM2","key":"DragAreaHeadDownM2","def":0.2,"digits":2,"unit":" m\u00b2"},{"id":"DragAreaFlatM2","key":"DragAreaFlatM2","def":0.5,"digits":2,"unit":" m\u00b2"},{"id":"StallAlphaDeg","key":"StallAlphaDeg","def":22,"digits":1,"unit":" deg"},{"id":"StallSharpnessDeg","key":"StallSharpnessDeg","def":2,"digits":1,"unit":" deg"},{"id":"PostStallCL","key":"PostStallCL","def":0.8,"digits":2,"unit":""},{"id":"PostStallCD","key":"PostStallCD","def":1,"digits":2,"unit":""},{"id":"PitchStability","key":"PitchStability","def":-0.8,"digits":2,"unit":""},{"id":"PitchDamping","key":"PitchDamping","def":-8,"digits":1,"unit":""},{"id":"RollDamping","key":"RollDamping","def":-0.4,"digits":2,"unit":""},{"id":"DihedralEffect","key":"DihedralEffect","def":-0.05,"digits":3,"unit":""},{"id":"YawStability","key":"YawStability","def":0.1,"digits":3,"unit":""},{"id":"YawDamping","key":"YawDamping","def":-0.15,"digits":3,"unit":""},{"id":"SideForce","key":"SideForce","def":-0.3,"digits":2,"unit":""},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"}]},"sp":
+        {"json":"sailplane","name":"My glider","noun":"glider","storage":"cloudbase.sailplane","ev":{"list":"getSPlist","load":"loadSPparam","save":"saveSPparam","submit":"SPparam"},"ue":{"list":"splist","param":"spparam"},"fields":[{"id":"MassKg","key":"MassKg","def":400,"digits":0,"unit":" kg"},{"id":"WingAreaM2","key":"WingAreaM2","def":10.5,"digits":1,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":15,"digits":1,"unit":" m"},{"id":"TrimAuthority","key":"TrimAuthority","def":0.3,"digits":2,"unit":""},{"id":"PhugoidDamping","key":"PhugoidDamping","def":0.5,"digits":2,"unit":""},{"id":"MaxStaticThrustN","key":"MaxStaticThrustN","def":0,"digits":0,"unit":" N"},{"id":"bRetractableEngine","key":"bRetractableEngine","bool":true,"def":false},{"id":"MeanChordM","key":"MeanChordM","def":0.7,"digits":2,"unit":" m"},{"id":"OswaldEfficiency","key":"OswaldEfficiency","def":0.9,"digits":2,"unit":""},{"id":"InertiaX","key":"Inertia","def":1800,"digits":0,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":700,"digits":0,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":2500,"digits":0,"unit":" kg m\u00b2","comp":"Z"},{"id":"CL0","key":"CL0","def":0.3,"digits":2,"unit":""},{"id":"CLAlpha","key":"CLAlpha","def":5.7,"digits":2,"unit":" /rad"},{"id":"CLMax","key":"CLMax","def":1.4,"digits":2,"unit":""},{"id":"CLMin","key":"CLMin","def":-0.8,"digits":2,"unit":""},{"id":"StallSharpness","key":"StallSharpness","def":0.03,"digits":3,"unit":" rad"},{"id":"CD0","key":"CD0","def":0.01,"digits":4,"unit":""},{"id":"CDBeta","key":"CDBeta","def":0.3,"digits":2,"unit":""},{"id":"CYBeta","key":"CYBeta","def":-0.4,"digits":2,"unit":""},{"id":"CYRudder","key":"CYRudder","def":-0.1,"digits":3,"unit":""},{"id":"CDAirbrake","key":"CDAirbrake","def":0.04,"digits":3,"unit":""},{"id":"AirbrakeLiftLoss","key":"AirbrakeLiftLoss","def":0.1,"digits":2,"unit":""},{"id":"CmAirbrake","key":"CmAirbrake","def":0,"digits":3,"unit":""},{"id":"ZeroThrustSpeedKmh","key":"ZeroThrustSpeedKmh","def":220,"digits":0,"unit":" km/h"},{"id":"ThrustLineHeightM","key":"ThrustLineHeightM","def":0,"digits":2,"unit":" m"},{"id":"CDEngineDeployed","key":"CDEngineDeployed","def":0.012,"digits":3,"unit":""},{"id":"Cm0","key":"Cm0","def":0.117,"digits":3,"unit":""},{"id":"CmAlpha","key":"CmAlpha","def":-2,"digits":2,"unit":""},{"id":"CmQ","key":"CmQ","def":-35,"digits":0,"unit":""},{"id":"CmElevator","key":"CmElevator","def":0.34,"digits":2,"unit":""},{"id":"PhugoidTimeConstant","key":"PhugoidTimeConstant","def":15,"digits":0,"unit":" s"},{"id":"ClBeta","key":"ClBeta","def":-0.12,"digits":3,"unit":""},{"id":"ClP","key":"ClP","def":-0.6,"digits":2,"unit":""},{"id":"ClPStalled","key":"ClPStalled","def":0.2,"digits":2,"unit":""},{"id":"ClR","key":"ClR","def":0.06,"digits":3,"unit":""},{"id":"ClAileron","key":"ClAileron","def":0.06,"digits":3,"unit":""},{"id":"CnBeta","key":"CnBeta","def":0.09,"digits":3,"unit":""},{"id":"CnR","key":"CnR","def":-0.1,"digits":3,"unit":""},{"id":"CnP","key":"CnP","def":-0.03,"digits":3,"unit":""},{"id":"CnAileron","key":"CnAileron","def":-0.008,"digits":3,"unit":""},{"id":"CnRudder","key":"CnRudder","def":0.025,"digits":3,"unit":""},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"},{"id":"MainWheelPositionMX","key":"MainWheelPositionM","def":0.1,"digits":2,"unit":" m","comp":"X"},{"id":"MainWheelPositionMZ","key":"MainWheelPositionM","def":-0.65,"digits":2,"unit":" m","comp":"Z"},{"id":"TailWheelPositionMX","key":"TailWheelPositionM","def":-4.6,"digits":1,"unit":" m","comp":"X"},{"id":"TailWheelPositionMZ","key":"TailWheelPositionM","def":-0.35,"digits":2,"unit":" m","comp":"Z"},{"id":"NoseSkidPositionMX","key":"NoseSkidPositionM","def":1.6,"digits":1,"unit":" m","comp":"X"},{"id":"NoseSkidPositionMZ","key":"NoseSkidPositionM","def":-0.5,"digits":2,"unit":" m","comp":"Z"},{"id":"WingTipHeightM","key":"WingTipHeightM","def":0.2,"digits":2,"unit":" m"},{"id":"MainWheelStiffness","key":"MainWheelStiffness","def":90000,"digits":0,"unit":" N/m"},{"id":"TailWheelStiffness","key":"TailWheelStiffness","def":30000,"digits":0,"unit":" N/m"},{"id":"SkidStiffness","key":"SkidStiffness","def":20000,"digits":0,"unit":" N/m"},{"id":"GearDampingRatio","key":"GearDampingRatio","def":0.6,"digits":2,"unit":""},{"id":"RollingFriction","key":"RollingFriction","def":0.05,"digits":3,"unit":""},{"id":"WheelSideFriction","key":"WheelSideFriction","def":0.8,"digits":2,"unit":""},{"id":"WheelBrakeFriction","key":"WheelBrakeFriction","def":0.25,"digits":2,"unit":""},{"id":"SkidFriction","key":"SkidFriction","def":0.5,"digits":2,"unit":""},{"id":"bAirbrakesBrakeWheel","key":"bAirbrakesBrakeWheel","bool":true,"def":true}]},"hg":
+        {"json":"hangglider","name":"My hang glider","noun":"glider","storage":"cloudbase.hangglider","ev":{"list":"getHGlist","load":"loadHGparam","save":"saveHGparam","submit":"HGparam"},"ue":{"list":"hglist","param":"hgparam"},"fields":[{"id":"PilotWeightKg","key":"PilotWeightKg","def":80,"digits":0,"unit":" kg"},{"id":"GliderMassKg","key":"GliderMassKg","def":30,"digits":0,"unit":" kg"},{"id":"WingAreaM2","key":"WingAreaM2","def":14,"digits":1,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":10,"digits":1,"unit":" m"},{"id":"TrimSpeedKmh","key":"TrimSpeedKmh","def":37,"digits":1,"unit":" km/h"},{"id":"BestGlideRatio","key":"BestGlideRatio","def":13,"digits":1,"unit":""},{"id":"BestGlideSpeedKmh","key":"BestGlideSpeedKmh","def":42,"digits":1,"unit":" km/h"},{"id":"StallSpeedKmh","key":"StallSpeedKmh","def":27,"digits":1,"unit":" km/h"},{"id":"MaxSpeedKmh","key":"MaxSpeedKmh","def":85,"digits":0,"unit":" km/h"},{"id":"MaxRollRateDegS","key":"MaxRollRateDegS","def":30,"digits":0,"unit":" deg/s"},{"id":"InertiaX","key":"Inertia","def":300,"digits":0,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":120,"digits":0,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":350,"digits":0,"unit":" kg m\u00b2","comp":"Z"},{"id":"ZeroLiftAlphaDeg","key":"ZeroLiftAlphaDeg","def":-6,"digits":1,"unit":" deg"},{"id":"StallSharpnessDeg","key":"StallSharpnessDeg","def":1.5,"digits":1,"unit":" deg"},{"id":"PushOutMarginDeg","key":"PushOutMarginDeg","def":3,"digits":1,"unit":" deg"},{"id":"PostStallCL","key":"PostStallCL","def":0.8,"digits":2,"unit":""},{"id":"PostStallCD","key":"PostStallCD","def":1.2,"digits":2,"unit":""},{"id":"WeightShiftMinG","key":"WeightShiftMinG","def":0.5,"digits":2,"unit":" g"},{"id":"PitchStability","key":"PitchStability","def":-1,"digits":2,"unit":""},{"id":"PitchDamping","key":"PitchDamping","def":-40,"digits":0,"unit":""},{"id":"RollDamping","key":"RollDamping","def":-0.5,"digits":2,"unit":""},{"id":"StalledRollDamping","key":"StalledRollDamping","def":0.2,"digits":2,"unit":""},{"id":"DihedralEffect","key":"DihedralEffect","def":-0.08,"digits":3,"unit":""},{"id":"RollFromYawRate","key":"RollFromYawRate","def":0.1,"digits":3,"unit":""},{"id":"YawStability","key":"YawStability","def":0.05,"digits":3,"unit":""},{"id":"YawDamping","key":"YawDamping","def":-0.1,"digits":3,"unit":""},{"id":"AdverseYaw","key":"AdverseYaw","def":-0.03,"digits":3,"unit":""},{"id":"SideForce","key":"SideForce","def":-0.3,"digits":2,"unit":""},{"id":"DrogueDragAreaM2","key":"DrogueDragAreaM2","def":1,"digits":1,"unit":" m\u00b2"},{"id":"DrogueOpenTime","key":"DrogueOpenTime","def":1,"digits":1,"unit":" s"},{"id":"DrogueCollapseTime","key":"DrogueCollapseTime","def":0.3,"digits":1,"unit":" s"},{"id":"PilotHangDepthM","key":"PilotHangDepthM","def":1.2,"digits":2,"unit":" m"},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"}]}};
+    var acSavedNames = { ws: [], sp: [], hg: [] };
+
+    function acEl(t, id) {
+        return document.getElementById(t + "_" + id);
+    }
+
+    function acGetParams(t) {
+        const p = { Name: acEl(t, "Name").value.trim() };
+        for (const f of AC[t].fields) {
+            const e = acEl(t, f.id);
+            const v = f.bool ? e.checked : parseFloat(e.value);
+            if (f.comp) {
+                p[f.key] = p[f.key] || {};
+                p[f.key][f.comp] = v;
+            } else {
+                p[f.key] = v;
+            }
+        }
+        return p;
+    }
+
+    function acSetParams(t, p) {
+        p = p || {};
+        acEl(t, "Name").value = (typeof p.Name === "string") ? p.Name : AC[t].name;
+        for (const f of AC[t].fields) {
+            let v = f.comp ? (p[f.key] ? p[f.key][f.comp] : undefined) : p[f.key];
+            if (typeof v !== (f.bool ? "boolean" : "number")) {
+                v = f.def; // missing in older saves: use the default
+            }
+            const e = acEl(t, f.id);
+            if (f.bool) {
+                e.checked = v;
+            } else {
+                e.value = v;
+            }
+        }
+        acUpdateLabels(t);
+    }
+
+    function acUpdateLabels(t) {
+        for (const f of AC[t].fields) {
+            if (!f.bool) {
+                acEl(t, f.id + "Val").innerText = parseFloat(acEl(t, f.id).value).toFixed(f.digits) + f.unit;
+            }
+        }
+    }
+
+    function acChanged(t) {
+        acUpdateLabels(t);
+        try { localStorage.setItem(AC[t].storage, JSON.stringify(acGetParams(t))); } catch (e) { }
+    }
+
+    function acReset(t) {
+        acSetParams(t, null);
+        acChanged(t);
+    }
+
+    function acCloseAll(except) {
+        for (const t in AC) {
+            if (t !== except) {
+                document.getElementById(t + "setup").style.display = "none";
+            }
+        }
+    }
+
+    function acToggle(t) {
+        const panel = document.getElementById(t + "setup");
+        const open = panel.style.display !== "block";
+        acCloseAll(t);
+        document.getElementById("pgsetup").style.display = "none";
+        panel.style.display = open ? "block" : "none";
+        if (open) {
+            ue4(AC[t].ev.list, {}); // Unreal answers with ue.interface[AC[t].ue.list]
+            if (window.pgPendingError) {
+                acEl(t, "Status").innerText = window.pgPendingError;
+            }
+        }
+    }
+
+    function acToggleAdvanced(t, button) {
+        const el = acEl(t, "Advanced");
+        const open = el.style.display === "none";
+        el.style.display = open ? "block" : "none";
+        button.value = open ? "HIDE ADVANCED" : "SHOW ADVANCED";
+        if (open) {
+            document.getElementById(t + "setup").scrollTop = button.offsetTop - 40;
+        }
+    }
+
+    function acPopulateList(t, names, selected) {
+        const select = acEl(t, "Saved");
+        select.options.length = 0;
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.innerText = names.length ? "-- select --" : "-- nothing saved --";
+        select.appendChild(placeholder);
+        for (const name of names) {
+            const opt = document.createElement("option");
+            opt.value = name;
+            opt.innerText = name; // innerText, not innerHTML: names are typed by the player
+            select.appendChild(opt);
+        }
+        select.value = names.indexOf(selected) >= 0 ? selected : "";
+    }
+
+    function acLoadSelected(t) {
+        const name = acEl(t, "Saved").value;
+        if (name) {
+            ue4(AC[t].ev.load, { "name": name });
+        }
+    }
+
+    function acSave(t) {
+        const p = acGetParams(t);
+        const status = acEl(t, "Status");
+        if (!p.Name) {
+            status.innerText = "Please enter a name.";
+            acEl(t, "Name").focus();
+            return;
+        }
+        ue4(AC[t].ev.save, p);
+        status.innerText = "Saved \"" + p.Name + "\"";
+        const names = acSavedNames[t];
+        if (names.indexOf(p.Name) < 0) {
+            names.push(p.Name);
+            names.sort((a, b) => a.localeCompare(b));
+        }
+        acPopulateList(t, names, p.Name);
+    }
+
+    function acSubmit(t) {
+        ue4(AC[t].ev.submit, acGetParams(t));
+    }
+
+    (function initAircraftSetup() {
+        for (const t in AC) {
+            ue.interface[AC[t].ue.list] = function (data) {
+                const x = pgParseUe(data);
+                acSavedNames[t] = (x && x["wings"]) ? x["wings"].slice() : [];
+                acPopulateList(t, acSavedNames[t], acEl(t, "Saved").value);
+            };
+            ue.interface[AC[t].ue.param] = function (data) {
+                const p = pgParseUe(data);
+                acSetParams(t, p);
+                acChanged(t);
+                acEl(t, "Status").innerText = "Loaded \"" + ((p && p.Name) || "") + "\"";
+            };
+            let saved = null;
+            try { saved = JSON.parse(localStorage.getItem(AC[t].storage)); } catch (e) { }
+            acSetParams(t, saved);
+            acPopulateList(t, acSavedNames[t], "");
+        }
     })();
 
     function inttoTimestring(time) {

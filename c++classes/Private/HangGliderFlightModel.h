@@ -4,6 +4,8 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "HangGliderFlightModel.generated.h"
 
+class FJsonObject;
+
 /** Pilot inputs (weight shift on the control bar). */
 USTRUCT(BlueprintType)
 struct FHangGliderInputs
@@ -152,4 +154,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "HangGlider")
 		static FTransform GetHangGliderTransform(const FHangGliderState& State);
+
+	/**
+	 * Converts the JSON string sent by the task designer (HGparam / saveHGparam / main FLY) into params.
+	 * Starts from BaseParams and overwrites only the fields present in the JSON (clamped to the slider ranges).
+	 * OutName is the name typed in the menu (empty if none).
+	 * Returns false if the string is not valid JSON (OutParams = BaseParams then).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "HangGlider")
+		static bool HangGliderParamsFromJson(const FString& JsonString, const FHangGliderParams& BaseParams,
+			FHangGliderParams& OutParams, FString& OutName);
+
+	/** Same as HangGliderParamsFromJson, for C++ code that already has a parsed object. */
+	static bool HangGliderParamsFromJsonObject(const TSharedPtr<FJsonObject>& Json, const FHangGliderParams& BaseParams,
+		FHangGliderParams& OutParams, FString& OutName);
 };

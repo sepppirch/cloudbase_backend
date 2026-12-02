@@ -4,6 +4,8 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "WingsuitFlightModel.generated.h"
 
+class FJsonObject;
+
 /** Pilot inputs. */
 USTRUCT(BlueprintType)
 struct FWingsuitInputs
@@ -147,4 +149,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Wingsuit")
 		static FTransform GetWingsuitTransform(const FWingsuitState& State);
+
+	/**
+	 * Converts the JSON string sent by the task designer (WSparam / saveWSparam / main FLY) into params.
+	 * Starts from BaseParams and overwrites only the fields present in the JSON (clamped to the slider ranges).
+	 * OutName is the name typed in the menu (empty if none).
+	 * Returns false if the string is not valid JSON (OutParams = BaseParams then).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Wingsuit")
+		static bool WingsuitParamsFromJson(const FString& JsonString, const FWingsuitParams& BaseParams,
+			FWingsuitParams& OutParams, FString& OutName);
+
+	/** Same as WingsuitParamsFromJson, for C++ code that already has a parsed object. */
+	static bool WingsuitParamsFromJsonObject(const TSharedPtr<FJsonObject>& Json, const FWingsuitParams& BaseParams,
+		FWingsuitParams& OutParams, FString& OutName);
 };

@@ -1,5 +1,7 @@
 #include "SailplaneFlightModel.h"
 #include "FlightModelOrigin.h"
+#include "FlightModelJson.h"
+#include "FlightModelGround.h"
 
 namespace SailplaneFM
 {
@@ -143,6 +145,38 @@ namespace SailplaneFM
 		R.TorqueBody += FVector(-RollMoment, -PitchMoment, YawMoment);
 		return R;
 	}
+
+	constexpr int32 NumGear = 5;
+	enum EGearPoint { MainWheel = 0, TailWheel, NoseSkid, RightTip, LeftTip };
+
+	void BuildGear(const FSailplaneParams& P, FlightModelGround::FContactPoint (&Gear)[NumGear])
+	{
+		const float Zeta = FMath::Clamp(P.GearDampingRatio, 0.05f, 2.f);
+		const float TipY = FMath::Max(P.WingSpanM, 1.f) * 0.5f * 0.98f;
+		auto Wheel = [&](FlightModelGround::FContactPoint& C, const FVector& Pos, float K, float Brake)
+		{
+			C.BodyM = Pos;
+			C.Stiffness = K;
+			C.DampingRatio = Zeta;
+			C.bWheel = true;
+			C.Friction = P.RollingFriction;
+			C.SideFriction = P.WheelSideFriction;
+			C.BrakeFriction = Brake;
+		};
+		auto Skid = [&](FlightModelGround::FContactPoint& C, const FVector& Pos)
+		{
+			C.BodyM = Pos;
+			C.Stiffness = P.SkidStiffness;
+			C.DampingRatio = Zeta;
+			C.bWheel = false;
+			C.Friction = P.SkidFriction;
+		};
+		Wheel(Gear[MainWheel], P.MainWheelPositionM, P.MainWheelStiffness, P.WheelBrakeFriction);
+		Wheel(Gear[TailWheel], P.TailWheelPositionM, P.TailWheelStiffness, 0.f);
+		Skid(Gear[NoseSkid], P.NoseSkidPositionM);
+		Skid(Gear[RightTip], FVector(0.f, TipY, P.WingTipHeightM));
+		Skid(Gear[LeftTip], FVector(0.f, -TipY, P.WingTipHeightM));
+	}
 }
 
 void USailplaneFlightModel::StepSailplane(const UObject* WorldContextObject, const FSailplaneParams& Params, const FSailplaneInputs& Inputs,
@@ -180,6 +214,27 @@ void USailplaneFlightModel::StepSailplane(const UObject* WorldContextObject, con
 	float PathReference = State.FlightPathReference;
 	FAeroResult Aero;
 
+	// --- Ground: one trace under the CG per frame; contact points are only traced when it is close ---
+	const FlightModelGround::FQuery Ground = FlightModelGround::MakeQuery(WorldContextObject, Params.GroundTraceChannel);
+	FlightModelGround::FContactPoint Gear[NumGear];
+	BuildGear(Params, Gear);
+	float HeightAboveGroundM = -1.f;
+	bool bNearGround = false;
+	{
+		const float ReachCm = 1000.f + VelMs.Size() * SimDeltaTime * MToCm;
+		FVector GroundCm, GroundNormal;
+		if (FlightModelGround::Trace(Ground, State.Location, 200.f, ReachCm, GroundCm, GroundNormal))
+		{
+			bNearGround = true;
+			HeightAboveGroundM = FMath::Max((State.Location.Z - GroundCm.Z) * CmToM, 0.f);
+		}
+	}
+	const float WheelBrake = FMath::Max(FMath::Clamp(Inputs.WheelBrake, 0.f, 1.f),
+		Params.bAirbrakesBrakeWheel ? FMath::Clamp((Inputs.Airbrakes - 0.8f) / 0.2f, 0.f, 1.f) : 0.f);
+	bool bWasOnGround = State.bOnGround;
+	uint32 TouchingMask = 0;
+	float MaxGearForceN = 0.f;
+
 	for (int32 i = 0; i < Steps; ++i)
 	{
 		const float AltitudeM = FlightModelOrigin::AbsoluteHeightM(State.Location, State.WorldOrigin) + Params.WorldOriginAltitudeM;
@@ -191,15 +246,34 @@ void USailplaneFlightModel::StepSailplane(const UObject* WorldContextObject, con
 
 		Aero = ComputeAero(Params, Inputs, Rot, AirVel, Omega, AltitudeM, PathAngle - PathReference);
 
+		// Ground contact (wheels, skids, wingtips)
+		FlightModelGround::FContactResult Contact;
+		if (bNearGround)
+		{
+			Contact = FlightModelGround::Compute(Ground, Gear, NumGear, State.Location, Rot, VelMs, Omega,
+				Params.MassKg, Inertia, WheelBrake, H);
+		}
+		TouchingMask = Contact.TouchingMask;
+		MaxGearForceN = FMath::Max(MaxGearForceN, Contact.ForceWorld.Size());
+		if (TouchingMask != 0 && !bWasOnGround)
+		{
+			State.TouchdownSinkMs = -VelMs.Z;
+			State.TouchdownBankDeg = Rot.Rotator().Roll;
+		}
+		bWasOnGround = TouchingMask != 0;
+
 		// Linear (semi-implicit Euler)
-		const FVector AccelWorld = Rot.RotateVector(Aero.ForceBody) / Params.MassKg + FVector(0.f, 0.f, -Gravity);
-		VelMs += AccelWorld * H;
-		State.Location += VelMs * H * MToCm;
+		const FVector ExternalForce = Rot.RotateVector(Aero.ForceBody) + FVector(0.f, 0.f, -Gravity * Params.MassKg);
+		VelMs += (ExternalForce + Contact.ForceWorld) / Params.MassKg * H;
 
 		// Angular: I*w' = T - w x (I*w)
 		const FVector IOmega = Omega * Inertia;
-		const FVector OmegaDot = (Aero.TorqueBody - FVector::CrossProduct(Omega, IOmega)) / Inertia;
+		const FVector OmegaDot = (Aero.TorqueBody + Contact.TorqueBody - FVector::CrossProduct(Omega, IOmega)) / Inertia;
 		Omega += OmegaDot * H;
+
+		// Stand still when parked (before the position update, or it creeps)
+		FlightModelGround::ApplyStiction(Contact, ExternalForce, H, VelMs, Omega);
+		State.Location += VelMs * H * MToCm;
 
 		const float AngSpeed = Omega.Size();
 		if (AngSpeed > KINDA_SMALL_NUMBER)
@@ -213,6 +287,7 @@ void USailplaneFlightModel::StepSailplane(const UObject* WorldContextObject, con
 	State.AngularVelocity = Omega;
 	State.Rotation = Rot;
 	State.FlightPathReference = PathReference;
+	State.bOnGround = TouchingMask != 0;
 
 	// --- Telemetry (per simulated second) ---
 	const float AltitudeM = FlightModelOrigin::AbsoluteHeightM(State.Location, State.WorldOrigin) + Params.WorldOriginAltitudeM;
@@ -228,6 +303,14 @@ void USailplaneFlightModel::StepSailplane(const UObject* WorldContextObject, con
 	Telemetry.StallAmount = Aero.Stall;
 	Telemetry.ThrustN = Aero.Thrust;
 	Telemetry.Rotation = Rot.Rotator();
+	Telemetry.bOnGround = State.bOnGround;
+	Telemetry.bMainWheelOnGround = (TouchingMask & (1u << MainWheel)) != 0;
+	Telemetry.bWingTipOnGround = (TouchingMask & ((1u << RightTip) | (1u << LeftTip))) != 0;
+	Telemetry.HeightAboveGroundM = HeightAboveGroundM;
+	Telemetry.GroundSpeedKmh = FVector(VelMs.X, VelMs.Y, 0.f).Size() * 3.6f;
+	Telemetry.GearLoadG = MaxGearForceN / (Params.MassKg * Gravity);
+	Telemetry.TouchdownSinkMs = State.TouchdownSinkMs;
+	Telemetry.TouchdownBankDeg = State.TouchdownBankDeg;
 }
 
 FSailplaneState USailplaneFlightModel::MakeSailplaneState(FVector Location, FRotator Rotation, float AirspeedKmh)
@@ -244,4 +327,94 @@ FSailplaneState USailplaneFlightModel::MakeSailplaneState(FVector Location, FRot
 FTransform USailplaneFlightModel::GetSailplaneTransform(const FSailplaneState& State)
 {
 	return FTransform(State.Rotation, State.Location);
+}
+
+bool USailplaneFlightModel::SailplaneParamsFromJson(const FString& JsonString, const FSailplaneParams& BaseParams,
+	FSailplaneParams& OutParams, FString& OutName)
+{
+	TSharedPtr<FJsonObject> Json;
+	if (!FlightModelJson::Parse(JsonString, Json, TEXT("SailplaneParamsFromJson")))
+	{
+		OutParams = BaseParams;
+		OutName.Reset();
+		return false;
+	}
+	return SailplaneParamsFromJsonObject(Json, BaseParams, OutParams, OutName);
+}
+
+bool USailplaneFlightModel::SailplaneParamsFromJsonObject(const TSharedPtr<FJsonObject>& InJson, const FSailplaneParams& BaseParams,
+	FSailplaneParams& OutParams, FString& OutName)
+{
+	using namespace FlightModelJson;
+
+	OutParams = BaseParams;
+	OutName.Reset();
+	if (!InJson.IsValid())
+	{
+		return false;
+	}
+
+	const TSharedPtr<FJsonObject> Json = Section(InJson, TEXT("sailplane"));
+	Json->TryGetStringField(TEXT("Name"), OutName);
+
+	// Ranges match the sliders in the task designer (UI/taskcreator.html); generated by aircraft_setup.py
+	ReadFloat(Json, TEXT("MassKg"),               OutParams.MassKg,               200.0f, 850.0f);
+	ReadFloat(Json, TEXT("WingAreaM2"),           OutParams.WingAreaM2,           8.0f, 20.0f);
+	ReadFloat(Json, TEXT("WingSpanM"),            OutParams.WingSpanM,            10.0f, 30.0f);
+	ReadFloat(Json, TEXT("TrimAuthority"),        OutParams.TrimAuthority,        0.0f, 1.0f);
+	ReadFloat(Json, TEXT("PhugoidDamping"),       OutParams.PhugoidDamping,       0.0f, 2.0f);
+	ReadFloat(Json, TEXT("MaxStaticThrustN"),     OutParams.MaxStaticThrustN,     0.0f, 3000.0f);
+	ReadBool(Json, TEXT("bRetractableEngine"), OutParams.bRetractableEngine);
+	ReadFloat(Json, TEXT("MeanChordM"),           OutParams.MeanChordM,           0.4f, 1.5f);
+	ReadFloat(Json, TEXT("OswaldEfficiency"),     OutParams.OswaldEfficiency,     0.6f, 1.0f);
+	ReadVector(Json, TEXT("Inertia"), OutParams.Inertia,
+		FVector(500.0f, 200.0f, 500.0f), FVector(8000.0f, 3000.0f, 10000.0f));
+	ReadFloat(Json, TEXT("CL0"),                  OutParams.CL0,                  0.0f, 0.8f);
+	ReadFloat(Json, TEXT("CLAlpha"),              OutParams.CLAlpha,              4.0f, 6.5f);
+	ReadFloat(Json, TEXT("CLMax"),                OutParams.CLMax,                0.9f, 2.0f);
+	ReadFloat(Json, TEXT("CLMin"),                OutParams.CLMin,                -1.5f, -0.3f);
+	ReadFloat(Json, TEXT("StallSharpness"),       OutParams.StallSharpness,       0.005f, 0.1f);
+	ReadFloat(Json, TEXT("CD0"),                  OutParams.CD0,                  0.005f, 0.03f);
+	ReadFloat(Json, TEXT("CDBeta"),               OutParams.CDBeta,               0.0f, 1.0f);
+	ReadFloat(Json, TEXT("CYBeta"),               OutParams.CYBeta,               -1.0f, 0.0f);
+	ReadFloat(Json, TEXT("CYRudder"),             OutParams.CYRudder,             -0.3f, 0.0f);
+	ReadFloat(Json, TEXT("CDAirbrake"),           OutParams.CDAirbrake,           0.0f, 0.15f);
+	ReadFloat(Json, TEXT("AirbrakeLiftLoss"),     OutParams.AirbrakeLiftLoss,     0.0f, 0.5f);
+	ReadFloat(Json, TEXT("CmAirbrake"),           OutParams.CmAirbrake,           -0.05f, 0.05f);
+	ReadFloat(Json, TEXT("ZeroThrustSpeedKmh"),   OutParams.ZeroThrustSpeedKmh,   100.0f, 350.0f);
+	ReadFloat(Json, TEXT("ThrustLineHeightM"),    OutParams.ThrustLineHeightM,    -0.5f, 1.5f);
+	ReadFloat(Json, TEXT("CDEngineDeployed"),     OutParams.CDEngineDeployed,     0.0f, 0.05f);
+	ReadFloat(Json, TEXT("Cm0"),                  OutParams.Cm0,                  0.0f, 0.3f);
+	ReadFloat(Json, TEXT("CmAlpha"),              OutParams.CmAlpha,              -4.0f, -0.5f);
+	ReadFloat(Json, TEXT("CmQ"),                  OutParams.CmQ,                  -80.0f, -5.0f);
+	ReadFloat(Json, TEXT("CmElevator"),           OutParams.CmElevator,           0.1f, 0.8f);
+	ReadFloat(Json, TEXT("PhugoidTimeConstant"),  OutParams.PhugoidTimeConstant,  5.0f, 40.0f);
+	ReadFloat(Json, TEXT("ClBeta"),               OutParams.ClBeta,               -0.3f, 0.0f);
+	ReadFloat(Json, TEXT("ClP"),                  OutParams.ClP,                  -1.5f, -0.1f);
+	ReadFloat(Json, TEXT("ClPStalled"),           OutParams.ClPStalled,           -0.5f, 0.5f);
+	ReadFloat(Json, TEXT("ClR"),                  OutParams.ClR,                  0.0f, 0.2f);
+	ReadFloat(Json, TEXT("ClAileron"),            OutParams.ClAileron,            0.01f, 0.15f);
+	ReadFloat(Json, TEXT("CnBeta"),               OutParams.CnBeta,               0.0f, 0.2f);
+	ReadFloat(Json, TEXT("CnR"),                  OutParams.CnR,                  -0.3f, -0.01f);
+	ReadFloat(Json, TEXT("CnP"),                  OutParams.CnP,                  -0.1f, 0.05f);
+	ReadFloat(Json, TEXT("CnAileron"),            OutParams.CnAileron,            -0.03f, 0.01f);
+	ReadFloat(Json, TEXT("CnRudder"),             OutParams.CnRudder,             0.0f, 0.06f);
+	ReadFloat(Json, TEXT("WorldOriginAltitudeM"), OutParams.WorldOriginAltitudeM, -500.0f, 5000.0f);
+	ReadVector(Json, TEXT("MainWheelPositionM"), OutParams.MainWheelPositionM,
+		FVector(-1.0f, 0.0f, -1.5f), FVector(1.0f, 0.0f, 0.0f));
+	ReadVector(Json, TEXT("TailWheelPositionM"), OutParams.TailWheelPositionM,
+		FVector(-8.0f, 0.0f, -1.5f), FVector(-2.0f, 0.0f, 0.5f));
+	ReadVector(Json, TEXT("NoseSkidPositionM"), OutParams.NoseSkidPositionM,
+		FVector(0.0f, 0.0f, -1.5f), FVector(4.0f, 0.0f, 0.5f));
+	ReadFloat(Json, TEXT("WingTipHeightM"),       OutParams.WingTipHeightM,       -0.5f, 1.5f);
+	ReadFloat(Json, TEXT("MainWheelStiffness"),   OutParams.MainWheelStiffness,   10000.0f, 300000.0f);
+	ReadFloat(Json, TEXT("TailWheelStiffness"),   OutParams.TailWheelStiffness,   5000.0f, 150000.0f);
+	ReadFloat(Json, TEXT("SkidStiffness"),        OutParams.SkidStiffness,        5000.0f, 100000.0f);
+	ReadFloat(Json, TEXT("GearDampingRatio"),     OutParams.GearDampingRatio,     0.1f, 1.5f);
+	ReadFloat(Json, TEXT("RollingFriction"),      OutParams.RollingFriction,      0.01f, 0.2f);
+	ReadFloat(Json, TEXT("WheelSideFriction"),    OutParams.WheelSideFriction,    0.1f, 1.5f);
+	ReadFloat(Json, TEXT("WheelBrakeFriction"),   OutParams.WheelBrakeFriction,   0.0f, 1.0f);
+	ReadFloat(Json, TEXT("SkidFriction"),         OutParams.SkidFriction,         0.1f, 1.2f);
+	ReadBool(Json, TEXT("bAirbrakesBrakeWheel"), OutParams.bAirbrakesBrakeWheel);
+	return true;
 }

@@ -2,7 +2,10 @@
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Engine/EngineTypes.h"
 #include "SailplaneFlightModel.generated.h"
+
+class FJsonObject;
 
 /** Pilot inputs. All normalized. */
 USTRUCT(BlueprintType)
@@ -37,6 +40,10 @@ struct FSailplaneInputs
 	/** Pylon extended (only used when Params.bRetractableEngine is true) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sailplane")
 		bool bEngineDeployed = false;
+
+	/** 0 = off, 1 = full wheel brake (see Params.bAirbrakesBrakeWheel) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sailplane", meta = (ClampMin = "0", ClampMax = "1"))
+		float WheelBrake = 0.f;
 };
 
 /** Aircraft definition. Defaults approximate a 15 m Standard Class glider. */
@@ -115,6 +122,32 @@ struct FSailplaneParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Yaw") float CnAileron = -0.008f; // adverse yaw from aileron
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Yaw") float CnRudder = 0.025f;
 
+	// --- Ground contact (landing gear). Positions: metres from the CG, X forward, Y right, Z up ---
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") FVector MainWheelPositionM = FVector(0.1f, 0.f, -0.65f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") FVector TailWheelPositionM = FVector(-4.6f, 0.f, -0.35f);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") FVector NoseSkidPositionM = FVector(1.6f, 0.f, -0.5f);
+	/** Height of the wingtip skids above the CG; they sit at +-WingSpanM/2 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float WingTipHeightM = 0.2f;
+	/** Spring rates (N/m). 0 = no contact point there. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float MainWheelStiffness = 90000.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float TailWheelStiffness = 30000.f;
+	/** Nose skid and wingtips */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float SkidStiffness = 20000.f;
+	/** Share of critical damping of the gear springs (low = bouncy) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float GearDampingRatio = 0.6f;
+	/** Rolling resistance of the wheels (grass ~0.05, asphalt ~0.02) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float RollingFriction = 0.05f;
+	/** Sideways grip of the wheels */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float WheelSideFriction = 0.8f;
+	/** Extra friction of the main wheel at full wheel brake */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float WheelBrakeFriction = 0.25f;
+	/** Sliding friction of the nose skid and wingtips */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") float SkidFriction = 0.5f;
+	/** The last 20% of the airbrake lever also applies the wheel brake (most gliders) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") bool bAirbrakesBrakeWheel = true;
+	/** Channel the ground traces use; the terrain must block it */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ground") TEnumAsByte<ECollisionChannel> GroundTraceChannel = ECC_Visibility;
+
 	// --- Environment ---
 	/** Altitude (m MSL) that corresponds to world Z = 0 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Environment") float WorldOriginAltitudeM = 0.f;
@@ -139,6 +172,12 @@ struct FSailplaneState
 	/** World origin (rebasing) that Location is relative to; maintained by StepSailplane */
 	UPROPERTY() FIntVector WorldOrigin = FIntVector::ZeroValue;
 	UPROPERTY() bool bWorldOriginSet = false;
+	/** Any contact point touches the ground */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") bool bOnGround = false;
+	/** Sink rate (m/s) at the moment of the last touchdown - use it for "hard landing" / crash checks */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float TouchdownSinkMs = 0.f;
+	/** Bank (deg) at the moment of the last touchdown */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float TouchdownBankDeg = 0.f;
 };
 
 /** Read-only instrument values. */
@@ -160,6 +199,19 @@ struct FSailplaneTelemetry
 	/** Current propeller thrust (N) - drive engine sound / prop animation with this */
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float ThrustN = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") FRotator Rotation = FRotator::ZeroRotator;
+
+	// --- Ground ---
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") bool bOnGround = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") bool bMainWheelOnGround = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") bool bWingTipOnGround = false;
+	/** Height of the CG above the ground below it (m); -1 when the ground is more than ~10 m below */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float HeightAboveGroundM = -1.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float GroundSpeedKmh = 0.f;
+	/** Largest gear load in this frame, in g (drive suspension / thump sounds with it) */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float GearLoadG = 0.f;
+	/** Copied from the state */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float TouchdownSinkMs = 0.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float TouchdownBankDeg = 0.f;
 };
 
 UCLASS()
@@ -185,4 +237,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Sailplane")
 		static FTransform GetSailplaneTransform(const FSailplaneState& State);
+
+	/**
+	 * Converts the JSON string sent by the task designer (SPparam / saveSPparam / main FLY) into params.
+	 * Starts from BaseParams and overwrites only the fields present in the JSON (clamped to the slider ranges).
+	 * OutName is the name typed in the menu (empty if none).
+	 * Returns false if the string is not valid JSON (OutParams = BaseParams then).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Sailplane")
+		static bool SailplaneParamsFromJson(const FString& JsonString, const FSailplaneParams& BaseParams,
+			FSailplaneParams& OutParams, FString& OutName);
+
+	/** Same as SailplaneParamsFromJson, for C++ code that already has a parsed object. */
+	static bool SailplaneParamsFromJsonObject(const TSharedPtr<FJsonObject>& Json, const FSailplaneParams& BaseParams,
+		FSailplaneParams& OutParams, FString& OutName);
 };
