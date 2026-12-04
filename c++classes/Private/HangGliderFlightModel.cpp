@@ -2,6 +2,8 @@
 #include "FlightModelOrigin.h"
 #include "FlightModelJson.h"
 
+#include <cmath>
+
 namespace HangGliderFM
 {
 	constexpr float CmToM = 0.01f;
@@ -32,6 +34,8 @@ namespace HangGliderFM
 		float LiftSlope = 0.f, ZeroLiftAlpha = 0.f, CD0 = 0.f, K = 0.f;
 		float StallAlpha = 0.f, TrimAlpha = 0.f, FastAlpha = 0.f, PushAlpha = 0.f;
 		float RollControl = 0.f;
+		/** Roll rate (non-dimensional p*b/2V) where the stalled autorotation saturates */
+		float AutorotationSat = 1.f;
 	};
 
 	FCalib Calibrate(const FHangGliderParams& P)
@@ -78,6 +82,31 @@ namespace HangGliderFM
 		C.PushAlpha = C.StallAlpha + Rad(P.PushOutMarginDeg);
 
 		C.RollControl = FMath::Abs(P.RollDamping) * Rad(P.MaxRollRateDegS) * Span / (2.f * VTrim);
+
+		// Stalled roll moment = RollDamping*p + dC*Sat*tanh(p/Sat), dC = StalledRollDamping - RollDamping.
+		// Small rates: autorotation as before. Large rates: the extra lift difference saturates and the normal
+		// damping wins, so the wing settles at ~MaxWingDropRateDegS. Solve tanh(x)/x = -RollDamping/dC for x.
+		const float DC = P.StalledRollDamping - P.RollDamping;
+		if (P.StalledRollDamping > 0.f && P.RollDamping < 0.f && DC > 0.f)
+		{
+			const float Ratio = -P.RollDamping / DC; // 0..1
+			float Lo = 1e-4f, Hi = 20.f;
+			for (int32 i = 0; i < 40; ++i)
+			{
+				const float X = 0.5f * (Lo + Hi);
+				if (std::tanh(X) / X > Ratio)
+				{
+					Lo = X;
+				}
+				else
+				{
+					Hi = X;
+				}
+			}
+			const float X = 0.5f * (Lo + Hi);
+			const float DropPHat = Rad(FMath::Max(P.MaxWingDropRateDegS, 1.f)) * Span / (2.f * VStall);
+			C.AutorotationSat = FMath::Max(DropPHat / X, 1e-3f);
+		}
 		return C;
 	}
 
@@ -151,8 +180,12 @@ namespace HangGliderFM
 		const float QHat = PitchRate * C.Chord / (2.f * Vr);
 		const float RHat = YawRate * Span / (2.f * Vr);
 
-		const float ClP = FMath::Lerp(P.RollDamping, P.StalledRollDamping, Stall);
-		const float Cl = P.DihedralEffect * Beta + ClP * PHat + P.RollFromYawRate * RHat
+		// Roll damping; when stalled it turns into autorotation (wing drop), saturating at large rates.
+		// Never stronger than the plain linear autorotation, and unchanged when not stalled.
+		const float Autorotation = (P.StalledRollDamping - P.RollDamping) * Stall;
+		const float RollDampingTerm = P.RollDamping * PHat
+			+ Autorotation * C.AutorotationSat * std::tanh(PHat / C.AutorotationSat);
+		const float Cl = P.DihedralEffect * Beta + RollDampingTerm + P.RollFromYawRate * RHat
 			+ R.WeightShift * C.RollControl * FMath::Clamp(In.Roll, -1.f, 1.f);
 		const float Cm = P.PitchStability * FMath::Sin(Alpha - C.TrimAlpha)
 			+ R.WeightShift * FMath::Abs(P.PitchStability) * FMath::Sin(CmdAlpha - C.TrimAlpha)
@@ -318,6 +351,7 @@ bool UHangGliderFlightModel::HangGliderParamsFromJsonObject(const TSharedPtr<FJs
 	ReadFloat(Json, TEXT("PitchDamping"),         OutParams.PitchDamping,         -80.0f, -5.0f);
 	ReadFloat(Json, TEXT("RollDamping"),          OutParams.RollDamping,          -1.5f, -0.05f);
 	ReadFloat(Json, TEXT("StalledRollDamping"),   OutParams.StalledRollDamping,   -0.5f, 0.5f);
+	ReadFloat(Json, TEXT("MaxWingDropRateDegS"),  OutParams.MaxWingDropRateDegS,  10.0f, 120.0f);
 	ReadFloat(Json, TEXT("DihedralEffect"),       OutParams.DihedralEffect,       -0.3f, 0.0f);
 	ReadFloat(Json, TEXT("RollFromYawRate"),      OutParams.RollFromYawRate,      0.0f, 0.3f);
 	ReadFloat(Json, TEXT("YawStability"),         OutParams.YawStability,         0.0f, 0.2f);

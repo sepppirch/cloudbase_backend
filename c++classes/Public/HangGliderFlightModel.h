@@ -71,6 +71,8 @@ struct FHangGliderParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stability") float RollDamping = -0.5f;
 	/** Roll damping when stalled (positive = autorotation, wing drop) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stability") float StalledRollDamping = 0.2f;
+	/** Autorotation saturates: a fully stalled wing drops at most at about this roll rate (at stall speed) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stability") float MaxWingDropRateDegS = 40.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stability") float DihedralEffect = -0.08f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stability") float RollFromYawRate = 0.1f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stability") float YawStability = 0.05f;
