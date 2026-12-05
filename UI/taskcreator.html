@@ -583,6 +583,66 @@
 
 
 
+<style>
+    /* --- SETUP container: the panels become expandable sections --- */
+    #setupPanel {
+        display: none;
+        flex-direction: column;
+        position: fixed;
+        top: 60px;
+        right: 10px;
+        width: 420px;
+        max-height: 85%;
+        overflow-y: auto;
+        overflow-x: hidden;
+        box-sizing: border-box;
+        padding: 10px;
+        border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+        background-color: rgb(197, 197, 197);
+        font-family: "arial";
+        z-index: 1000;
+    }
+
+    #setupPanel #pgsetup,
+    #setupPanel .acsetup {
+        position: static;
+        width: auto;
+        max-height: none;
+        overflow: visible;
+        box-shadow: none;
+        border-radius: 0;
+        padding: 0 0 12px 0;
+        background-color: transparent;
+    }
+
+    /* the section header replaces the panel title */
+    #setupPanel #pgsetup h1,
+    #setupPanel .acsetup h1 {
+        display: none;
+    }
+
+    #setupPanel .setuphead {
+        width: 100%;
+        text-align: left;
+        margin: 4px 0;
+        font-weight: bold;
+    }
+
+    #setupPanel .setuphead.open {
+        background-color: #f0c84a;
+    }
+    #setupHeadPg { order: 1; }
+    #pgsetup { order: 2; }
+    #setupHeadWs { order: 3; }
+    #wssetup { order: 4; }
+    #setupHeadSp { order: 5; }
+    #spsetup { order: 6; }
+    #setupHeadHg { order: 7; }
+    #hgsetup { order: 8; }
+    #setupHeadSet { order: 9; }
+    #settingssetup { order: 10; }
+</style>
 <link rel="stylesheet" href="./leaflet.css" />
 <script src="leaflet.js"></script>
 <script src="airspace.js"></script>
@@ -599,11 +659,102 @@
         <input type="button" value="EXIT" onclick="quit();" />
         <input type="button" value="RESET" onclick="reset();" />
         <input type="button" value="MULTIPLAYER" onclick="multiplayer();" />
-        <input type="button" value="PARAGLIDER SETUP" onclick="togglePgSetup();" />
-        <input type="button" value="WINGSUIT SETUP" onclick="acToggle('ws');" />
-        <input type="button" value="SAILPLANE SETUP" onclick="acToggle('sp');" />
-        <input type="button" value="HANGGLIDER SETUP" onclick="acToggle('hg');" />
+        <input type="button" value="SETUP" onclick="toggleSetupPanel();" />
 
+    </div>
+
+    <div id="setupPanel">
+        <input type="button" class="setuphead" id="setupHeadPg" value="+ PARAGLIDER" onclick="togglePgSetup();" />
+        <input type="button" class="setuphead" id="setupHeadWs" value="+ WINGSUIT" onclick="acToggle('ws');" />
+        <input type="button" class="setuphead" id="setupHeadSp" value="+ SAILPLANE" onclick="acToggle('sp');" />
+        <input type="button" class="setuphead" id="setupHeadHg" value="+ HANGGLIDER" onclick="acToggle('hg');" />
+        <input type="button" class="setuphead" id="setupHeadSet" value="+ SETTINGS" onclick="toggleSettings();" />
+
+    <div id="settingssetup" class="acsetup">
+        <h1 style="background-color: #f0c84a;">SETTINGS</h1>
+        <div class="pghint" id="set_Status" style="font-weight: bold;"></div>
+        <div class="pgsection">SCENERY</div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_buildings" onchange="settingsChanged()"> BUILDINGS</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_instmesh" onchange="settingsChanged()"> INSTANCED MESHES</label></div>
+            <div class="pghint">Trees, rocks and other placed meshes</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_instmeshcollision" onchange="settingsChanged()"> INSTANCED MESH COLLISION</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_traffic" onchange="settingsChanged()"> TRAFFIC</label></div>
+        </div>
+        <div class="pgsection">WIND & CLOUDS</div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_wind" onchange="settingsChanged()"> WIND</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_valleywind" onchange="settingsChanged()"> VALLEY WIND</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>WIND COUNT</span></div>
+            <input type="number" id="set_windcount" step="1" style="width: 90%;" oninput="settingsChanged()">
+            <div class="pghint">windcount</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_nigaraClouds" onchange="settingsChanged()"> NIAGARA CLOUDS</label></div>
+            <div class="pghint">nigaraClouds</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>CLOUD DISTANCE</span></div>
+            <input type="number" id="set_clouddist" step="1" style="width: 90%;" oninput="settingsChanged()">
+            <div class="pghint">clouddist (500000 = default)</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>VOLUMETRIC CLOUDS</span></div>
+            <input type="number" id="set_vcloud" step="any" style="width: 90%;" oninput="settingsChanged()">
+            <div class="pghint">vcloud</div>
+        </div>
+        <div class="pgsection">MULTIPLAYER</div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_labelsPeaks" onchange="settingsChanged()"> PEAK LABELS</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_labelsPlayers" onchange="settingsChanged()"> PLAYER LABELS</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_tracksPlayers" onchange="settingsChanged()"> PLAYER TRACKS</label></div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>SERVER</span></div>
+            <input type="text" id="set_server" style="width: 90%;" oninput="settingsChanged()">
+            <div class="pghint">Multiplayer server URL</div>
+        </div>
+        <div class="pgsection">GRAPHICS PRESETS</div>
+        <div class="pgrow">
+            <div class="pglabel"><span>GRAPHICS QUALITY</span></div>
+            <select id="set_graphics" style="width: 90%;" onchange="settingsChanged()"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select>
+            <div class="pghint">Which command list below is used</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>LOW</span></div>
+            <textarea id="set_commandslow" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+            <div class="pghint">Console commands, one per line</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>MEDIUM</span></div>
+            <textarea id="set_commandsmedium" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>HIGH</span></div>
+            <textarea id="set_commandshigh" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>ULTRA</span></div>
+            <textarea id="set_commandsultra" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        </div>
+        <br>
+        <input type="button" value="RESET TO DEFAULTS" onclick="settingsReset();" />
+        <input type="button" value="APPLY" onclick="settingsApply();" />
+        <input type="button" value="SAVE" onclick="settingsSave();" />
     </div>
 
     <div id="pgsetup">
@@ -1485,6 +1636,7 @@
         <input type="button" value="RESET TO DEFAULTS" onclick="acReset('hg');" />
         <input type="button" value="SAVE" onclick="acSave('hg');" />
         <input type="button" value="FLY WITH THIS GLIDER" onclick="acSubmit('hg');" />
+    </div>
     </div>
     <div id="task"><br>
         <h1> SELECT A TASK</h1><select id="tasklist" onchange="loadtask()"></select>
@@ -2563,6 +2715,221 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             acSetParams(t, saved);
             acPopulateList(t, acSavedNames[t], "");
         }
+    })();
+
+    // ---------------- Settings ----------------
+    // Page -> Unreal: ue4("getSettings", {}) when the panel opens, ue4("applySettings", settings) on APPLY
+    //                 (use now, don't store), ue4("saveSettings", settings) on SAVE (store and use)
+    // Unreal -> page: ue.interface.settings(settings)  fills the panel (JSON string or object)
+    // Command lists are edited one console command per line and sent as arrays of strings.
+    const SETTINGS_DEFAULTS = {
+        "valleywind": false, "wind": true, "windcount": 200, "buildings": true, "instmesh": true,
+        "instmeshcollision": true, "labelsPeaks": true, "labelsPlayers": true, "tracksPlayers": false,
+        "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": 1, "graphics": "medium",
+        "server": "https://cloudbase.lab.lbi-netmed.com/",
+        "commandslow": ["sg.ShadowQuality 0", "sg.AntiAliasingQuality 0", "r.MaterialQualityLevel 0", "grass.Enable 0"],
+        "commandsmedium": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"],
+        "commandshigh": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"],
+        "commandsultra": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"]
+    };
+    const SETTINGS_FIELDS = [
+        ["buildings", "bool"],
+        ["instmesh", "bool"],
+        ["instmeshcollision", "bool"],
+        ["traffic", "bool"],
+        ["wind", "bool"],
+        ["valleywind", "bool"],
+        ["windcount", "int"],
+        ["nigaraClouds", "bool"],
+        ["clouddist", "int"],
+        ["vcloud", "float"],
+        ["labelsPeaks", "bool"],
+        ["labelsPlayers", "bool"],
+        ["tracksPlayers", "bool"],
+        ["server", "text"],
+        ["graphics", "select"],
+        ["commandslow", "commands"],
+        ["commandsmedium", "commands"],
+        ["commandshigh", "commands"],
+        ["commandsultra", "commands"]
+    ];
+    const SETTINGS_STORAGE_KEY = "cloudbase.settings";
+
+    function getSettings() {
+        const s = {};
+        for (const [key, kind] of SETTINGS_FIELDS) {
+            const e = document.getElementById("set_" + key);
+            if (kind === "bool") {
+                s[key] = e.checked;
+            } else if (kind === "int" || kind === "float") {
+                const v = kind === "int" ? parseInt(e.value, 10) : parseFloat(e.value);
+                s[key] = isFinite(v) ? v : SETTINGS_DEFAULTS[key]; // empty / invalid field: keep the default
+            } else if (kind === "commands") {
+                s[key] = e.value.split("\n").map(x => x.trim()).filter(x => x.length > 0);
+            } else {
+                s[key] = e.value.trim();
+            }
+        }
+        return s;
+    }
+
+    function setSettings(s) {
+        s = Object.assign({}, SETTINGS_DEFAULTS, s || {});
+        for (const [key, kind] of SETTINGS_FIELDS) {
+            const e = document.getElementById("set_" + key);
+            const v = s[key];
+            if (kind === "bool") {
+                e.checked = !!v;
+            } else if (kind === "commands") {
+                e.value = Array.isArray(v) ? v.join("\n") : String(v || "");
+            } else if (kind === "select") {
+                e.value = v;
+                if (e.value !== v) {
+                    e.value = SETTINGS_DEFAULTS[key]; // unknown option: use the default
+                }
+            } else {
+                e.value = (v === undefined || v === null) ? "" : v;
+            }
+        }
+    }
+
+    function settingsChanged() {
+        document.getElementById("set_Status").innerText = "";
+        try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(getSettings())); } catch (e) { }
+    }
+
+    function settingsReset() {
+        setSettings(null);
+        settingsChanged();
+        document.getElementById("set_Status").innerText = "Defaults restored - press SAVE to apply";
+    }
+
+    function settingsApply() {
+        ue4("applySettings", getSettings()); // use now, without saving
+        document.getElementById("set_Status").innerText = "Applied (not saved)";
+    }
+
+    function settingsSave() {
+        ue4("saveSettings", getSettings());
+        document.getElementById("set_Status").innerText = "Saved";
+    }
+
+    function hideSettings() {
+        document.getElementById("settingssetup").style.display = "none";
+    }
+
+    function toggleSettings() {
+        const panel = document.getElementById("settingssetup");
+        const open = panel.style.display !== "block";
+        document.getElementById("pgsetup").style.display = "none";
+        if (typeof acCloseAll === "function") {
+            acCloseAll();
+        }
+        panel.style.display = open ? "block" : "none";
+        if (open) {
+            ue4("getSettings", {}); // Unreal answers with ue.interface.settings
+            if (window.pgPendingError) {
+                document.getElementById("set_Status").innerText = window.pgPendingError;
+            }
+        }
+    }
+
+    ue.interface.settings = function (data) {
+        const s = typeof data === "string" ? JSON.parse(data) : data;
+        setSettings(s);
+        settingsChanged();
+    };
+
+    // Opening an aircraft panel closes the settings (and the other way round)
+    (function initSettings() {
+        const pgToggle = togglePgSetup;
+        togglePgSetup = function () { hideSettings(); pgToggle(); };
+        if (typeof acToggle === "function") {
+            const acToggleOrig = acToggle;
+            acToggle = function (t) { hideSettings(); acToggleOrig(t); };
+        }
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch (e) { }
+        setSettings(saved);
+    })();
+
+    // ---------------- SETUP container ----------------
+    // One SETUP button opens #setupPanel; every aircraft / settings panel is a section in it.
+    // The existing toggles open one section and close the others; here they also update the headers.
+    const SETUP_SECTIONS = [["setupHeadPg", "PARAGLIDER", "pgsetup"], ["setupHeadWs", "WINGSUIT", "wssetup"], ["setupHeadSp", "SAILPLANE", "spsetup"], ["setupHeadHg", "HANGGLIDER", "hgsetup"], ["setupHeadSet", "SETTINGS", "settingssetup"]];
+
+    // Task aircraft (dropdown "aircraft") -> the only aircraft section shown. Spectator: settings only.
+    const SETUP_AIRCRAFT = { Paraglider: "pgsetup", Hangglider: "hgsetup", Glider: "spsetup", Wingsuit: "wssetup" };
+
+    function setupFilterSections() {
+        const select = document.getElementById("aircraft");
+        const show = select ? SETUP_AIRCRAFT[select.value] : undefined;
+        for (const [head, label, panel] of SETUP_SECTIONS) {
+            const isAircraft = Object.values(SETUP_AIRCRAFT).indexOf(panel) >= 0;
+            const visible = !isAircraft || panel === show;
+            document.getElementById(head).style.display = visible ? "" : "none";
+            if (!visible) {
+                document.getElementById(panel).style.display = "none"; // close it if it was open
+            }
+        }
+        setupRefreshHeaders(false);
+    }
+
+    function toggleSetupPanel() {
+        const box = document.getElementById("setupPanel");
+        box.style.display = box.style.display === "flex" ? "none" : "flex";
+        if (box.style.display === "flex") {
+            setupFilterSections();
+        }
+    }
+
+    function setupRefreshHeaders(scrollToOpen) {
+        const box = document.getElementById("setupPanel");
+        for (const [head, label, panel] of SETUP_SECTIONS) {
+            const open = document.getElementById(panel).style.display === "block";
+            const h = document.getElementById(head);
+            h.value = (open ? "- " : "+ ") + label;
+            h.className = open ? "setuphead open" : "setuphead";
+            if (open && scrollToOpen) {
+                box.scrollTop = h.offsetTop - 10;
+            }
+        }
+    }
+
+    (function initSetupContainer() {
+        const wrap = function (fn) {
+            return function () {
+                const r = fn.apply(this, arguments);
+                setupRefreshHeaders(true);
+                return r;
+            };
+        };
+        togglePgSetup = wrap(togglePgSetup);
+        acToggle = wrap(acToggle);
+        toggleSettings = wrap(toggleSettings);
+        // "SHOW ADVANCED" used to scroll its own panel; the container scrolls now
+        const scrollTo = function (fn) {
+            return function (id, button) {
+                fn.apply(this, arguments);
+                if (button && button.offsetTop !== undefined) {
+                    document.getElementById("setupPanel").scrollTop = button.offsetTop - 40;
+                }
+            };
+        };
+        pgToggleSection = scrollTo(pgToggleSection);
+        acToggleAdvanced = scrollTo(acToggleAdvanced);
+        // Follow the task's aircraft: changed by hand, or set when a task is loaded
+        const select = document.getElementById("aircraft");
+        if (select) {
+            select.addEventListener("change", setupFilterSections);
+        }
+        const loadTask = updateTaskCreator;
+        updateTaskCreator = function () {
+            const r = loadTask.apply(this, arguments);
+            setupFilterSections();
+            return r;
+        };
+        setupFilterSections();
     })();
 
     function inttoTimestring(time) {
