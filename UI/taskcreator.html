@@ -656,10 +656,10 @@
 
         <input type="button" value="FLY" id="fly" onclick="fly();" />
 
-        <input type="button" value="EXIT" onclick="quit();" />
-        <input type="button" value="RESET" onclick="reset();" />
+        <input type="button" value="SAVE" onclick="reset();" />
         <input type="button" value="MULTIPLAYER" onclick="multiplayer();" />
         <input type="button" value="SETUP" onclick="toggleSetupPanel();" />
+        <input type="button" value="EXIT" onclick="quit();" style="float: right;" />
 
     </div>
 
@@ -673,6 +673,19 @@
     <div id="settingssetup" class="acsetup">
         <h1 style="background-color: #f0c84a;">SETTINGS</h1>
         <div class="pghint" id="set_Status" style="font-weight: bold;"></div>
+        <div class="pgsection">VOLUME</div>
+        <div class="pgrow">
+            <div class="pglabel"><span>VARIO</span><span class="pgvalue" id="set_volumeVarioVal"></span></div>
+            <input type="range" id="set_volumeVario" min="0" max="1" step="0.01" value="1" oninput="settingsVolume('volumeVario')">
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>WIND</span><span class="pgvalue" id="set_volumeWindVal"></span></div>
+            <input type="range" id="set_volumeWind" min="0" max="1" step="0.01" value="1" oninput="settingsVolume('volumeWind')">
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>MUSIC</span><span class="pgvalue" id="set_volumeMusicVal"></span></div>
+            <input type="range" id="set_volumeMusic" min="0" max="1" step="0.01" value="1" oninput="settingsVolume('volumeMusic')">
+        </div>
         <div class="pgsection">SCENERY</div>
         <div class="pgrow">
             <div class="pglabel"><label><input type="checkbox" id="set_buildings" onchange="settingsChanged()"> BUILDINGS</label></div>
@@ -732,24 +745,29 @@
         <div class="pgrow">
             <div class="pglabel"><span>GRAPHICS QUALITY</span></div>
             <select id="set_graphics" style="width: 90%;" onchange="settingsChanged()"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select>
-            <div class="pghint">Which command list below is used</div>
+            <div class="pghint">Which console command list is used</div>
         </div>
         <div class="pgrow">
-            <div class="pglabel"><span>LOW</span></div>
-            <textarea id="set_commandslow" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
-            <div class="pghint">Console commands, one per line</div>
+            <div class="pglabel"><label><input type="checkbox" id="set_showCommands" onchange="settingsToggleCommands(this)"> SHOW CONSOLE COMMANDS</label></div>
         </div>
-        <div class="pgrow">
-            <div class="pglabel"><span>MEDIUM</span></div>
-            <textarea id="set_commandsmedium" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
-        </div>
-        <div class="pgrow">
-            <div class="pglabel"><span>HIGH</span></div>
-            <textarea id="set_commandshigh" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
-        </div>
-        <div class="pgrow">
-            <div class="pglabel"><span>ULTRA</span></div>
-            <textarea id="set_commandsultra" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        <div id="set_commandsBox" style="display: none;">
+            <div class="pgrow">
+                <div class="pglabel"><span>LOW</span></div>
+                <textarea id="set_commandslow" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+                <div class="pghint">Console commands, one per line</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>MEDIUM</span></div>
+                <textarea id="set_commandsmedium" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>HIGH</span></div>
+                <textarea id="set_commandshigh" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>ULTRA</span></div>
+                <textarea id="set_commandsultra" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+            </div>
         </div>
         <br>
         <input type="button" value="RESET TO DEFAULTS" onclick="settingsReset();" />
@@ -1839,9 +1857,27 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         maxZoom: 20,
     }).addTo(map);
 
+    // Playable area of the map: takeoff and cylinders must be inside it
+    var PLAYABLE_BOUNDS = L.latLngBounds([47.5445, 12.3573], [46.7686, 13.9495]); // top left, bottom right
+    L.rectangle(PLAYABLE_BOUNDS, { color: "#ff0000", weight: 2, dashArray: "8 6", fill: false, interactive: false }).addTo(map);
+
+    function insidePlayableArea(latlng) {
+        return PLAYABLE_BOUNDS.contains(latlng);
+    }
+
+    function showOutsidePlayableArea() {
+        document.getElementById("airspace").innerHTML = "OUTSIDE THE PLAYABLE AREA (red rectangle)";
+    }
+
     var target = L.latLng(lat, lon);
     var TMarker = L.marker(target).addTo(map);
     map.on('click', function (e) {
+        if (!insidePlayableArea(e.latlng)) {
+            target = e.latlng; // SET START / ADD CYLINDER refuse it until a point inside is clicked
+            TMarker.setLatLng(e.latlng);
+            showOutsidePlayableArea();
+            return;
+        }
         target = e.latlng;
         TMarker.setLatLng(e.latlng);
 
@@ -1892,26 +1928,24 @@ Add a short discription of the weather conditions - will be shown in pre flight 
                 flight.load_file(event.target.result, '.' + fileList[file].name.split('.').pop().toLowerCase());
                 console.log(flight);
                 var latlngs = [];//for drawing on map
-                var newcoords = { "points": [], "taskname": document.getElementById('taskname').value + "_" + file, "name": flight["flight_info"]["pilot"] }; //for ue4
-
-                for (const key in flight["paragliding_info"]) {
-                    if (flight["paragliding_info"][key].latitude != undefined) {
-                        latlngs.push([flight["paragliding_info"][key].latitude, flight["paragliding_info"][key].longitude]);
-
-                        var thispoint = { "lat": flight["paragliding_info"][key].latitude, "lon": flight["paragliding_info"][key].longitude, "ele": flight["paragliding_info"][key].gpsAltitude, "time": flight["paragliding_info"][key].time };
-                        newcoords["points"].push(thispoint);
-                    }
+                var color = getRandomColor();
+                var newcoords = trackFromFlight(flight, color, fileList[file].name); // same format as tracks/*.json, for ue4
+                for (const p of newcoords["track"]) {
+                    latlngs.push([p.lat, p.lon]);
+                }
+                if (latlngs.length == 0) {
+                    console.log("no valid fixes in " + fileList[file].name);
+                    return;
                 }
 
                 console.log(newcoords);
 
-                geo = L.polyline(latlngs, { color: getRandomColor(), weight: 2 });
+                geo = L.polyline(latlngs, { color: color, weight: 2 });
                 geo.addTo(map);
 
                 if (file == 0) {
                     takeoff.setLatLng(latlngs[0]);
-                    console.log(newcoords["points"][0]);
-                    document.getElementById("starttime").value = newcoords["points"][0]["time"];
+                    document.getElementById("starttime").value = inttoTimestring(newcoords["track"][0]["time"]);
                 }
                 ue4("gpx", newcoords);
 
@@ -2051,6 +2085,94 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         return inside;
     };
 
+    // ---- Uploaded IGC / GPX -> track JSON (same format as the server's tracks/*.json) ----
+    // "HH:MM:SS" (IGC) or a locale time like "1:05:09 PM" (GPX) -> seconds since midnight
+    function trackTimeToSeconds(t) {
+        const m = String(t).match(/(\d{1,2})\D(\d{2})\D(\d{2})(\s*[AaPp][Mm])?/);
+        if (!m) {
+            return null;
+        }
+        let h = parseInt(m[1], 10) % 24;
+        if (m[4] && /p/i.test(m[4]) && h < 12) {
+            h += 12;
+        }
+        if (m[4] && /a/i.test(m[4]) && h == 12) {
+            h = 0;
+        }
+        return h * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10);
+    }
+
+    // Compass bearing (deg, 0 = north) from a to b -> UE yaw (rot_z): 0 = east, 90 = south
+    function trackYaw(a, b) {
+        const lat = a.lat * Math.PI / 180;
+        const dy = b.lat - a.lat;
+        const dx = (b.lon - a.lon) * Math.cos(lat);
+        let yaw = Math.atan2(dx, dy) * 180 / Math.PI - 90;
+        if (yaw <= -180) {
+            yaw += 360;
+        }
+        return Math.round(yaw);
+    }
+
+    function trackFromFlight(flight, color, fileName) {
+        const info = flight["paragliding_info"];
+        const track = [];
+        let lastTime = null;
+        for (const key in info) {
+            const f = info[key];
+            if (!f || f.latitude == undefined || f.longitude == undefined) {
+                continue;
+            }
+            const time = trackTimeToSeconds(f.time);
+            if (time === null || time === lastTime) {
+                continue; // no time or duplicate second
+            }
+            lastTime = time;
+            const alt = (f.gpsAltitude != null) ? f.gpsAltitude : f.pressureAltitude;
+            track.push({
+                "lat": Math.round(f.latitude * 1e6) / 1e6,
+                "lon": Math.round(f.longitude * 1e6) / 1e6,
+                "rot_x": 0, "rot_y": 0, "rot_z": 0,
+                "alt": Math.round(alt || 0),
+                "time": time,
+                "anim": 3
+            });
+        }
+        // heading from the movement; keep the last heading while standing still
+        let yaw = 0;
+        for (let i = 1; i < track.length; i++) {
+            const a = track[i - 1], b = track[i];
+            const dyM = (b.lat - a.lat) * 111320, dxM = (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180);
+            if (dxM * dxM + dyM * dyM > 4) { // moved more than 2 m
+                yaw = trackYaw(a, b);
+            }
+            b.rot_z = yaw;
+        }
+        // before the first movement: face the way the pilot will go
+        const firstMove = track.findIndex(function (p, i) { return i > 0 && p.rot_z !== track[i - 1].rot_z; });
+        for (let i = 0; i < (firstMove < 0 ? track.length : firstMove); i++) {
+            track[i].rot_z = firstMove < 0 ? 0 : track[firstMove].rot_z;
+        }
+        let pilot = flight["flight_info"] ? flight["flight_info"]["pilot"] : "";
+        if (!pilot || pilot == "None") {
+            pilot = fileName.replace(/\.[^.]*$/, ""); // no pilot in the file: use the file name
+        }
+        return {
+            "r": parseInt(color.substr(1, 2), 16),
+            "g": parseInt(color.substr(3, 2), 16),
+            "b": parseInt(color.substr(5, 2), 16),
+            "zoffset": 0,
+            "rtime": 9999999, // not a finished race
+            "name": pilot,
+            "taskname": document.getElementById("taskname").value,
+            "track": track,
+            "tp": [],
+            "points": -41523.5835569341,
+            "aircraft": document.getElementById("aircraft").value,
+            "flag": "https://flagcdn.com/ao.svg"
+        };
+    }
+
     function getRandomColor() {
         var letters = '0123456789ABCDEF';
         var color = '#';
@@ -2104,6 +2226,10 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     function userMakeCylinder() {
         let r = document.getElementById("radius").value;
+        if (!insidePlayableArea(target)) {
+            showOutsidePlayableArea();
+            return;
+        }
 
         var taskcoords = target;
         makeCylinder(taskcoords, r, cycounter)
@@ -2172,6 +2298,10 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     }
 
     function setStart() {
+        if (!insidePlayableArea(target)) {
+            showOutsidePlayableArea();
+            return;
+        }
         takeoff.setLatLng(target);
     }
     function setEdit() {
@@ -2197,7 +2327,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     function fly() {
         ue4("fly", outputJson());
-        document.getElementById("fly").style.visibility = "hidden";
+        //document.getElementById("fly").style.visibility = "hidden";
     }
 
     function multiplayer() {
@@ -2726,6 +2856,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         "valleywind": false, "wind": true, "windcount": 200, "buildings": true, "instmesh": true,
         "instmeshcollision": true, "labelsPeaks": true, "labelsPlayers": true, "tracksPlayers": false,
         "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": 1, "graphics": "medium",
+        "volumeVario": 1, "volumeWind": 1, "volumeMusic": 1,
         "server": "https://cloudbase.lab.lbi-netmed.com/",
         "commandslow": ["sg.ShadowQuality 0", "sg.AntiAliasingQuality 0", "r.MaterialQualityLevel 0", "grass.Enable 0"],
         "commandsmedium": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"],
@@ -2751,7 +2882,10 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ["commandslow", "commands"],
         ["commandsmedium", "commands"],
         ["commandshigh", "commands"],
-        ["commandsultra", "commands"]
+        ["commandsultra", "commands"],
+        ["volumeVario", "volume"],
+        ["volumeWind", "volume"],
+        ["volumeMusic", "volume"]
     ];
     const SETTINGS_STORAGE_KEY = "cloudbase.settings";
 
@@ -2761,6 +2895,9 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             const e = document.getElementById("set_" + key);
             if (kind === "bool") {
                 s[key] = e.checked;
+            } else if (kind === "volume") {
+                const v = parseFloat(e.value);
+                s[key] = isFinite(v) ? Math.min(1, Math.max(0, v)) : SETTINGS_DEFAULTS[key];
             } else if (kind === "int" || kind === "float") {
                 const v = kind === "int" ? parseInt(e.value, 10) : parseFloat(e.value);
                 s[key] = isFinite(v) ? v : SETTINGS_DEFAULTS[key]; // empty / invalid field: keep the default
@@ -2787,10 +2924,27 @@ Add a short discription of the weather conditions - will be shown in pre flight 
                 if (e.value !== v) {
                     e.value = SETTINGS_DEFAULTS[key]; // unknown option: use the default
                 }
+            } else if (kind === "volume") {
+                const f = parseFloat(v);
+                e.value = isFinite(f) ? Math.min(1, Math.max(0, f)) : SETTINGS_DEFAULTS[key];
+                document.getElementById("set_" + key + "Val").innerText = parseFloat(e.value).toFixed(2);
             } else {
                 e.value = (v === undefined || v === null) ? "" : v;
             }
         }
+    }
+
+    // Volume sliders act immediately, without APPLY / SAVE:
+    // ue4("volumeVario" | "volumeWind" | "volumeMusic", { "volume": 0..1 })
+    function settingsVolume(key) {
+        const v = parseFloat(document.getElementById("set_" + key).value);
+        document.getElementById("set_" + key + "Val").innerText = v.toFixed(2);
+        ue4(key, { "volume": v });
+        settingsChanged();
+    }
+
+    function settingsToggleCommands(checkbox) {
+        document.getElementById("set_commandsBox").style.display = checkbox.checked ? "block" : "none";
     }
 
     function settingsChanged() {

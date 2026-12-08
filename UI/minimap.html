@@ -622,6 +622,10 @@
 			interactive: true
 		}).addTo(map);
 		//var cylinder1 = L.circle([lat,lon], 1000).addTo(map);
+		// Playable area of the map (same rectangle as in taskcreator.html)
+		var PLAYABLE_BOUNDS = L.latLngBounds([47.5445, 12.3573], [46.7686, 13.9495]); // top left, bottom right
+		L.rectangle(PLAYABLE_BOUNDS, { color: "#ff0000", weight: 2, dashArray: "8 6", fill: false, interactive: false }).addTo(map);
+
 		var target = L.latLng(lat, lon);
 		var coord = L.latLng(lat, lon);
 		//var TMarker = L.circle([lat,lon], 100).addTo(map);
@@ -767,6 +771,11 @@
 		ue.interface.coords = function (data) {
 
 			x = JSON.parse(data);
+
+			// Outside the playable area: tell Unreal on every update while outside
+			if (!PLAYABLE_BOUNDS.contains(L.latLng(x["lat"], x["lon"]))) {
+				ue4("outsidemapbunds", { "lat": x["lat"], "lon": x["lon"] });
+			}
 
 			//console.log(x)
 			document.getElementById("windspeed").innerHTML = x.windspeed.toString();
