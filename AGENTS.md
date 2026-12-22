@@ -18,6 +18,8 @@ browser assets in `static/`.
   without it), `SESSION_SECRET` (signs login tokens), `MAIL_PASSWORD`.
 - The Unreal in-game browser does not support cookies: login state is passed
   as a signed token in the URL (`/cloudbase1337?t=...`), never the password.
+  The engine does need the password (it saves it for the next login), so the
+  pages hand it over inside the browser: see `static/loginHandoff.js`.
 - Never commit `users.json` or `.env`: they hold user data and secrets.
 
 ## Model usage

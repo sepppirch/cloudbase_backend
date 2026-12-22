@@ -715,11 +715,19 @@ async def multiplayermap(request: Request, t: str = ""):
 @app.get("/cloudbase1337/{name}/{pw}", response_class=HTMLResponse)
 async def multiplayermap_legacy(request: Request, name: str, pw: str):
     """Old link format with the password in the URL. Kept so existing links/clients
-    still work: check the password once, then redirect to the token URL."""
+    still work (the engine logs in with it on start): check the password once, then go to the
+    token URL. This is a small page instead of a redirect, so the password can be handed to the
+    map page inside the browser; the map page passes it back to the engine."""
     thisuser = searchUser(name, pw)
     if thisuser is None:
         return RedirectResponse(url=f"{server_urls(request)[0]}/cloudbase1337", status_code=303)
-    return RedirectResponse(url=map_url(request, thisuser), status_code=303)
+    # "<" is escaped so that a name can't close the script tag
+    name_js, pw_js, url_js = (json.dumps(v).replace("<", "\\u003c") for v in (name, pw, map_url(request, thisuser)))
+    return HTMLResponse(
+        f'''<script src="/static/loginHandoff.js"></script>
+<script>rememberLogin({name_js}, {pw_js}); window.location.replace({url_js});</script>''',
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @websocket_handler("GAMESERVER_CLIENT_UPDATE_STATE", HandlerType.SERVER)

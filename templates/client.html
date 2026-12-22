@@ -332,6 +332,7 @@
   <script src="https://cdn.jsdelivr.net/npm/leaflet.marker.slideto@0.2.0/Leaflet.Marker.SlideTo.js"></script>
   <script src="{{json_data.serverURL}}/static/sectors.js"></script>
   <script src="{{json_data.serverURL}}/static/airspace.js"></script>
+  <script src="/static/loginHandoff.js"></script>
   <script>
     var livetrack = true;
 
@@ -454,6 +455,8 @@
     };
 
 
+    const inUnreal = runsInUnreal();
+
     "object" != typeof ue || "object" != typeof ue.interface ? ("object" != typeof ue && (ue = {}), ue.interface = {}, ue.interface.broadcast = function (e, t) {
       if ("string" == typeof e) {
         var o = [e, ""];
@@ -473,6 +476,14 @@
 
 
 
+    // The engine saves "pw" for the next start. Only sent inside Unreal: in a normal browser
+    // the ue4 helper writes its message into the page address, i.e. the browser history.
+    if (inUnreal) {
+      const pw = recallPassword(taskdata["user"]["name"]);
+      if (pw !== null) {
+        taskdata["user"]["pw"] = pw;
+      }
+    }
     ue4("login", taskdata["user"])
 
     function quit() {
