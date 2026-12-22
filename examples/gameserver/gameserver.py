@@ -447,7 +447,7 @@ async def send_password_email(request: Request, user: EmailSchema, background_ta
 
 @app.get("/forgot")
 async def newaccount(request: Request):
-    return templates.TemplateResponse("resetPW.html", {"request": request,  "json_data":  {"tasks":taskfiles, "serverURL":server_urls(request)[0]}})
+    return templates.TemplateResponse(request, "resetPW.html", {"json_data":  {"tasks":taskfiles, "serverURL":server_urls(request)[0]}})
 
 
 
@@ -690,7 +690,7 @@ async def upload(
 # HTML ROUTE
 @app.get("/createAccount")
 async def newaccount(request: Request):
-    return templates.TemplateResponse("upload.html", {"request": request, "json_data":  {"tasks":taskfiles, "serverURL":server_urls(request)[0]}})
+    return templates.TemplateResponse(request, "upload.html", {"json_data":  {"tasks":taskfiles, "serverURL":server_urls(request)[0]}})
 
 @app.get("/clients")
 async def showclients():
@@ -706,10 +706,10 @@ async def multiplayermap(request: Request, t: str = ""):
     taskfiles = os.listdir(tasks_path)
     thisuser = read_token(t)
     if thisuser is None:
-        return templates.TemplateResponse("login.html", {"request": request, "json_data":  {"tasks":taskfiles, "serverURL":server_urls(request)[0]}})
+        return templates.TemplateResponse(request, "login.html", {"json_data":  {"tasks":taskfiles, "serverURL":server_urls(request)[0]}})
     user = public_user(thisuser)
     user["token"] = t
-    return templates.TemplateResponse("client.html", {"request": request, "json_data": {"tasks":taskfiles, "user":user, "livetask":5, "serverURL":server_urls(request)[0], "serverWS":server_urls(request)[1]}})
+    return templates.TemplateResponse(request, "client.html", {"json_data": {"tasks":taskfiles, "user":user, "livetask":5, "serverURL":server_urls(request)[0], "serverWS":server_urls(request)[1]}})
 
 
 @app.get("/cloudbase1337/{name}/{pw}", response_class=HTMLResponse)
