@@ -252,6 +252,16 @@
         <p>or Set Takeoff on map and click SET START</p>
             
         <button id="setStart" type="button" style="height:40px; width:70px; margin:5px;">SET<br>START</button>
+
+        <h3>AIRCRAFT</h3><br>
+        <select id="ffAircraft" style="font-size: 20px;">
+          <option value="Paraglider">Paraglider</option>
+          <option value="Hangglider">Hangglider</option>
+          <option value="Glider" selected>Glider</option>
+          <option value="Wingsuit">Wingsuit</option>
+          <option value="Spectator">Spectator</option>
+        </select>
+        <select id="ffPreset" style="font-size: 20px;"></select>
       </div>
 
       <div id="CONTEST" class="tabcontent">
@@ -335,9 +345,11 @@
   <script src="/static/loginHandoff.js"></script>
   <script>
     var livetrack = true;
+    var flymode = ""; // open tab: "freefly", "contest" or "live"
 
     function setState(state){
       console.log(state);
+      flymode = state;
       if(state == "contest"){
         livetrack = false;
       }else{
@@ -432,6 +444,44 @@
 
       toffsel.appendChild(opt);
     }
+
+    // ---------------- Free fly: aircraft and preset ----------------
+    // Presets come from the server's presets/ folder: {"glider": {"arcus": {parameters}, ...}, ...}
+    const PRESET_FOLDER = { Paraglider: "paraglider", Hangglider: "hangglider", Glider: "glider", Wingsuit: "wingsuit" };
+    const ffAircraft = document.getElementById("ffAircraft");
+    const ffPreset = document.getElementById("ffPreset");
+    var presets = {};
+
+    function freeflyPresets() {
+      return presets[PRESET_FOLDER[ffAircraft.value]] || {}; // Spectator: none
+    }
+
+    function fillPresets() {
+      ffPreset.options.length = 0;
+      ffPreset.add(new Option("-- default --", ""));
+      for (const name of Object.keys(freeflyPresets())) {
+        ffPreset.add(new Option(name, name));
+      }
+      ffPreset.style.display = PRESET_FOLDER[ffAircraft.value] ? "" : "none";
+    }
+
+    // Same format as a task from the task creator: Unreal picks the struct for "parameters" by "aircraft"
+    function applyFreeflyAircraft(task) {
+      task["aircraft"] = ffAircraft.value;
+      const params = freeflyPresets()[ffPreset.value];
+      if (params) {
+        task["parameters"] = params;
+      } else {
+        delete task["parameters"];
+      }
+    }
+
+    ffAircraft.addEventListener("change", fillPresets);
+    fillPresets();
+    fetch("/presets")
+      .then(response => response.json())
+      .then(data => { presets = data; fillPresets(); })
+      .catch(error => console.error("Could not load the aircraft presets:", error));
 
     //console.log(decoded);
     console.log(JSON.parse(decoded));
@@ -658,6 +708,7 @@
       setFly() {
         task["livetracking"] = livetrack;
         if (livetrack){task["tracks"] = [];}
+        if (flymode === "freefly") { applyFreeflyAircraft(task); }
         
         ue4("fly", task);
         console.log(task);
@@ -702,8 +753,7 @@
           WSClient.send({
             event_name: "get_task",
             to: "server",
-            payload: { "name": "Segler" },
-            
+            payload: { "name": "Segler", "freefly": true }, // the server adds the shared weather
           });
         });
         const livetask = document.getElementById("live");

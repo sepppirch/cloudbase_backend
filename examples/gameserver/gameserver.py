@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import html
 import json
+import random
 import secrets
 import shutil
 import string
@@ -96,6 +97,8 @@ if not os.path.exists(os.path.join(userskin_path, DEFAULT_SKIN)):
     #os.mkdir(tasks_path)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 source_tasks = os.path.join(BASE_DIR, "tasks")
+# Read straight from the repo (not copied to the persistent disk), so a deploy updates them
+presets_path = os.path.join(BASE_DIR, "presets")
 if not os.path.exists(tasks_path) or not os.listdir(tasks_path):
     print("tasks missing or empty → copying files")
     os.makedirs(tasks_path, exist_ok=True)
@@ -337,6 +340,44 @@ def reload_tasks():
 # example messages
 # {"event_name": "GAMESERVER_SET_NAME", "to": "others", "payload": {"name": "CLI" } }
 # {"event_name": "GAMESERVER_INFO_UPDATE", "to": "others", "payload": {"latitude": 48.23747967660676, "longitude": 16.416320800781254, "altitude": 500, "direction": 90}}
+
+
+### FREE FLY WEATHER
+# Everyone in free fly gets the same weather: once a day (UTC) the server picks a random task and
+# uses its weather. "time" (start time) belongs to it because the weather curves run over the day.
+WEATHER_KEYS = ("wdescription", "time", "winddir", "beziers", "cloudtresh", "turbulence", "tdiam",
+                "cloudbase", "cloudtops")
+# Used if the task that free fly is based on does not exist on this server
+FREEFLY_FALLBACK = {"name": "Free fly", "description": "", "aircraft": "Glider", "cylinder": [],
+                    "tofflat": 47.46238035234505, "tofflon": 13.297448595096343}
+freefly_weather = {"day": "", "task": ""}
+
+
+def pick_weather_task() -> dict | None:
+    """Today's weather task from the loaded tasks. Kept for the whole day, so uploading a task does
+    not change the weather; seeded with the date, so a restart picks the same one again."""
+    candidates = {t["name"]: t for t in taskdata["tasks"] if t.get("name") and t.get("beziers")}
+    if not candidates:
+        return None
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    if freefly_weather["day"] != day or freefly_weather["task"] not in candidates:
+        freefly_weather["day"] = day
+        freefly_weather["task"] = random.Random(day).choice(sorted(candidates))
+        logger.info("Free fly weather", day=day, task=freefly_weather["task"])
+    return candidates[freefly_weather["task"]]
+
+
+def with_freefly_weather(task: dict) -> dict:
+    """Copy of the task with today's shared weather."""
+    source = pick_weather_task()
+    if source is None:
+        logger.warning("No task with weather found for free fly")
+        return dict(task)
+    # drop all weather of the task first, so a field missing in the source is not mixed in
+    result = {k: v for k, v in task.items() if k not in WEATHER_KEYS}
+    result.update({k: source[k] for k in WEATHER_KEYS if k in source})
+    result.setdefault("wdescription", "")
+    return result
 
 
 def is_within_range(lat1: float, lon1: float, lat2: float, lon2: float, max_range_km: float = 100.0) -> bool:
@@ -697,6 +738,33 @@ async def showclients():
     #print("clients:", clients)
     return json.dumps(clients)
 
+@app.get("/presets")
+def aircraft_presets() -> dict[str, dict[str, dict]]:
+    """Aircraft presets for the free fly section: {folder: {preset name: parameters}}.
+    One folder per aircraft in presets/, one .json per preset, as saved by the task creator."""
+    presets: dict[str, dict[str, dict]] = {}
+    if not os.path.isdir(presets_path):
+        return presets
+    for folder in sorted(os.listdir(presets_path)):
+        folder_path = os.path.join(presets_path, folder)
+        if not os.path.isdir(folder_path):
+            continue
+        presets[folder] = {}
+        for filename in sorted(os.listdir(folder_path), key=str.lower):
+            name, ext = os.path.splitext(filename)
+            if ext.lower() != ".json":
+                continue
+            try:
+                with open(os.path.join(folder_path, filename), "r", encoding="utf-8-sig") as f:
+                    params = json.load(f)
+            except (OSError, ValueError):
+                logger.exception("Skipping unreadable preset", folder=folder, file=filename)
+                continue
+            if isinstance(params, dict) and params:
+                presets[folder][name] = params
+    return presets
+
+
 def map_url(request: Request, user: dict) -> str:
     return f"{server_urls(request)[0]}/cloudbase1337?t={make_token(user)}"
 
@@ -1003,6 +1071,9 @@ async def set_task_handler(message: WebSocketMessage) -> None:
                 thistask = t
                 found = True
                 break
+        if message.payload.get("freefly"):
+            thistask = with_freefly_weather(thistask if found else FREEFLY_FALLBACK)
+            found = True
         if found:
             trackfiles = os.listdir(tracks_path)
 
