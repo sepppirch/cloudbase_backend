@@ -11,30 +11,43 @@
         }
     }
 
-    function uploadFile(file) {
-        var file = document.getElementById('fileInput').files[0];
-        if (file) {
-            var formData = new FormData();
-            formData.append('file', file);
-            formData.append("myjson", JSON.stringify({ "name": document.getElementById("usr").value, "email": document.getElementById("email").value, "flag": document.getElementById("flag-select").value }));
-            fetch('/upload', {
-                method: 'POST',
-                body: formData,
+    function uploadFile() {
+        const msg = document.getElementById("serverMsg");
+        const btn = document.getElementById("createBtn");
+        const usr = document.getElementById("usr");
+        const email = document.getElementById("email");
+        const file = document.getElementById("fileInput").files[0];
 
-            })
-                .then(response => response.json())
-                .then(data => {
-                    document.getElementById("serverMsg").innerHTML = data.message;
-                    if (data.message === "user exists") {
-                        document.getElementById("passwordDiv").style.display = "contents";
-                    }
-
-
-                })
-                .catch(error => {
-                    console.error(error);
-                });
+        if (!usr.value.trim()) {
+            msg.textContent = "Please enter a username";
+            return;
         }
+        if (!email.checkValidity()) {
+            msg.textContent = "Please enter a valid email address";
+            return;
+        }
+
+        const formData = new FormData();
+        if (file) {
+            formData.append("file", file); // optional, the server uses a default skin without it
+        }
+        formData.append("myjson", JSON.stringify({ "name": usr.value, "email": email.value, "flag": document.getElementById("flag-select").value }));
+
+        btn.disabled = true; // sending the mail takes a few seconds
+        msg.textContent = "Creating account...";
+        fetch('/upload', {
+            method: 'POST',
+            body: formData,
+        })
+            .then(response => response.json())
+            .then(data => {
+                msg.textContent = data.message || data.detail;
+            })
+            .catch(error => {
+                console.error(error);
+                msg.textContent = "Something went wrong, please try again later";
+            })
+            .finally(() => { btn.disabled = false; });
     }
 
     function SendPassword() {
@@ -72,8 +85,9 @@
     }
 
 </script>
-<input type="text" id="usr" value="Enter Username">
-<input type="text" id="email" value="Enter Email">
+<input type="text" id="usr" placeholder="Enter Username" required>
+<input type="email" id="email" placeholder="Enter Email" required>
+<p>Your password will be sent to this email address.</p>
 
 <label for="flag-select">Select your national flag:</label>
 <select id="flag-select" name="flag">
@@ -199,9 +213,10 @@
 
 
 
-<input type="file" id="fileInput" onchange="previewFile()"><br>
-<input type="button" value="CREATE USER" onclick="uploadFile()">
-<img height="200">
+<label for="fileInput">Wing skin (optional, .png or .jpg):</label>
+<input type="file" id="fileInput" accept=".png,.jpg,.jpeg" onchange="previewFile()"><br>
+<input type="button" id="createBtn" value="CREATE USER" onclick="uploadFile()">
+<img height="200" src="/static/images/default_skin.png">
 <p id="serverMsg"></p>
 
 <input type="button" value="login" onclick=login()>

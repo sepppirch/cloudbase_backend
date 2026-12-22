@@ -22,7 +22,7 @@ from fastapi import File, Form, UploadFile, Request, HTTPException
 from fastapi.responses import FileResponse
 from fastapi import BackgroundTasks as FABackgroundTask
 from fastapi_mail import FastMail, MessageSchema, ConnectionConfig, MessageType
-from pydantic import EmailStr, BaseModel
+from pydantic import EmailStr, BaseModel, ValidationError
 
 # Initialize logging first, before getting the logger
 setup_logging()
@@ -85,6 +85,12 @@ if os.path.isdir(userskin_path):
 else:
     print("Skins Doesn't exists")
     os.mkdir(userskin_path)
+
+# Skin for users who sign up without a picture. Copied at startup because in
+# production userskins/ lives on the persistent disk, not in the repo.
+DEFAULT_SKIN = "default.png"
+if not os.path.exists(os.path.join(userskin_path, DEFAULT_SKIN)):
+    shutil.copyfile("static/images/default_skin.png", os.path.join(userskin_path, DEFAULT_SKIN))
 
 
     #os.mkdir(tasks_path)
@@ -365,7 +371,7 @@ def is_within_range(lat1: float, lon1: float, lat2: float, lon2: float, max_rang
 print(f"Current Working Directory: {os.getcwd()}")
 print(f"Does .env exist here? {os.path.exists('.env')}")
 if not os.getenv("MAIL_PASSWORD"):
-    logger.warning("MAIL_PASSWORD is not set - password reset emails will fail")
+    logger.warning("MAIL_PASSWORD is not set - sign-up and password reset emails will fail")
 
 conf = ConnectionConfig(
     MAIL_USERNAME = "sepppCloudbase@gmail.com",
@@ -381,7 +387,26 @@ conf = ConnectionConfig(
 
 class EmailSchema(BaseModel):
     email: EmailStr
-    
+
+
+async def send_html_mail(recipient: str, subject: str, body: str) -> bool:
+    """Send one mail; returns False (and logs) if it could not be sent."""
+    try:
+        await FastMail(conf).send_message(
+            MessageSchema(subject=subject, recipients=[recipient], body=body, subtype=MessageType.html)
+        )
+    except Exception:
+        logger.exception("Sending email failed", subject=subject)
+        return False
+    return True
+
+
+def find_user_by_email(userdb: dict, name, email: str) -> dict | None:
+    for u in userdb["users"]:
+        if u.get("name") == name and u.get("email") and str(u["email"]).lower() == email.lower():
+            return u
+    return None
+
 
 @app.post("/send-password")
 async def send_password_email(request: Request, user: EmailSchema, background_tasks: FABackgroundTask):
@@ -394,11 +419,7 @@ async def send_password_email(request: Request, user: EmailSchema, background_ta
         users = load_userdb(strict=True)
     except (OSError, ValueError):
         raise HTTPException(status_code=500, detail="User database error")
-    match = None
-    for u in users["users"]:
-        if u.get("name") == name and u.get("email") and str(u["email"]).lower() == str(user.email).lower():
-            match = u
-            break
+    match = find_user_by_email(users, name, str(user.email))
 
     if match is not None:
         new_password = id_generator()
@@ -406,21 +427,19 @@ async def send_password_email(request: Request, user: EmailSchema, background_ta
         <p>Hi {html.escape(str(name))},</p>
         <p>Your password has been reset. Your new password is: <strong>{new_password}</strong></p>
         """
-        message = MessageSchema(
-            subject="Your New Password",
-            recipients=[user.email],
-            body=body,
-            subtype=MessageType.html
-        )
         # send first and only store the new password once the mail went out,
         # otherwise a mail failure would lock the user out
-        try:
-            await FastMail(conf).send_message(message)
-        except Exception:
-            logger.exception("Password reset email failed", name=name)
+        if not await send_html_mail(user.email, "Your New Password", body):
             return {"message": "Could not send the email, please try again later"}
-        match["pw"] = hash_password(new_password)
-        save_userdb(users)
+        # reload: other users may have signed up while the mail was being sent
+        try:
+            users = load_userdb(strict=True)
+        except (OSError, ValueError):
+            raise HTTPException(status_code=500, detail="User database error")
+        match = find_user_by_email(users, name, str(user.email))
+        if match is not None:
+            match["pw"] = hash_password(new_password)
+            save_userdb(users)
 
     # same answer either way, so this can't be used to probe names/emails
     return {"message": "If the name and email match an account, an email with a new password has been sent"}
@@ -583,7 +602,7 @@ async def upload_task(file: UploadFile = File(...), token: str = ""):
 @app.post("/upload")
 async def upload(
     response: Response,
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(None),
     myjson: str = Form(...)
 ):
     try:
@@ -597,29 +616,63 @@ async def upload(
     if not isinstance(username, str) or not username.strip():
         raise HTTPException(status_code=400, detail="Missing username")
 
+    try:
+        email = str(EmailSchema(email=thisuser.get("email")).email)
+    except ValidationError:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address")
+
     print("NEW USER REQUEST:", username)
 
     if any(u.get("name") == username for u in userdb["users"]):
         return {"message": "user exists"}
 
-    # save the uploaded skin; never overwrite someone else's file
-    skin_name = safe_filename(file.filename)
-    if os.path.splitext(skin_name)[1].lower() not in SKIN_EXTENSIONS:
-        raise HTTPException(status_code=400, detail="Skin must be a .png or .jpg image")
-    content = await file.read(MAX_SKIN_BYTES + 1)
-    if len(content) > MAX_SKIN_BYTES:
-        raise HTTPException(status_code=400, detail="Skin file is too large")
-    os.makedirs(userskin_path, exist_ok=True)
-    if os.path.exists(os.path.join(userskin_path, skin_name)):
-        skin_name = f"{id_generator()}_{skin_name}"
-    try:
-        with open(os.path.join(userskin_path, skin_name), "wb") as f:
-            f.write(content)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"File upload failed: {str(e)}")
+    # save the uploaded skin, if any; never overwrite someone else's file
+    skin_name = DEFAULT_SKIN
+    skin_file = None
+    if file is not None and file.filename:
+        skin_name = safe_filename(file.filename)
+        if os.path.splitext(skin_name)[1].lower() not in SKIN_EXTENSIONS:
+            raise HTTPException(status_code=400, detail="Skin must be a .png or .jpg image")
+        content = await file.read(MAX_SKIN_BYTES + 1)
+        if len(content) > MAX_SKIN_BYTES:
+            raise HTTPException(status_code=400, detail="Skin file is too large")
+        os.makedirs(userskin_path, exist_ok=True)
+        if os.path.exists(os.path.join(userskin_path, skin_name)):
+            skin_name = f"{id_generator()}_{skin_name}"
+        skin_file = os.path.join(userskin_path, skin_name)
+        try:
+            with open(skin_file, "wb") as f:
+                f.write(content)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"File upload failed: {str(e)}")
 
-    # create the user; only the hash of the generated password is stored
+    def discard_skin() -> None:
+        if skin_file and os.path.exists(skin_file):
+            os.remove(skin_file)
+
+    # The password only goes out by email, so create the account only once the
+    # mail was sent; otherwise the name would be taken by an account nobody can use.
     password = id_generator()
+    body = f"""
+    <p>Hi {html.escape(username)},</p>
+    <p>Welcome to Cloudbase! Your password is: <strong>{password}</strong></p>
+    """
+    if not await send_html_mail(email, "Your Cloudbase account", body):
+        discard_skin()
+        raise HTTPException(status_code=502, detail="Could not send the email, please try again later")
+
+    # reload: another user may have signed up while the mail was being sent
+    try:
+        userdb = load_userdb(strict=True)
+    except (OSError, ValueError):
+        discard_skin()
+        raise HTTPException(status_code=500, detail="User database error")
+    if any(u.get("name") == username for u in userdb["users"]):
+        discard_skin()
+        return {"message": "user exists"}
+
+    # only the hash of the generated password is stored
+    thisuser["email"] = email
     thisuser["pw"] = hash_password(password)
     thisuser["tex"] = skin_name
     userdb["users"].append(thisuser)
@@ -627,10 +680,11 @@ async def upload(
     try:
         save_userdb(userdb)
     except Exception as e:
+        discard_skin()
         raise HTTPException(status_code=500, detail=f"Failed to save user: {str(e)}")
 
     return {
-        "message": f"Welcome {username}! your Password is {password}"
+        "message": f"Welcome {username}! Your password has been sent to {email}"
     }
 
 # HTML ROUTE
