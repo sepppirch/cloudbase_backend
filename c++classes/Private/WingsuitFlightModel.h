@@ -30,6 +30,9 @@ struct FWingsuitParams
 {
 	GENERATED_BODY()
 
+	/** Texture (skin) of the aircraft, chosen in the task designer's TEXTURE dropdown. Empty = default texture. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance") FString TextureName;
+
 		// --- Performance (the polar is calibrated to hit these exactly) ---
 		UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance") float BestGlideRatio = 3.f;
 	/** Airspeed along the flight path at best glide */
@@ -100,6 +103,9 @@ struct FWingsuitState
 	/** World origin (rebasing) that Location is relative to; maintained by StepWingsuit */
 	UPROPERTY() FIntVector WorldOrigin = FIntVector::ZeroValue;
 	UPROPERTY() bool bWorldOriginSet = false;
+	/** Turbulence gusts (see FlightModelTurbulence.h): velocity (world, m/s) and air rotation (body, rad/s) */
+	UPROPERTY() FVector GustVelocity = FVector::ZeroVector;
+	UPROPERTY() FVector GustRates = FVector::ZeroVector;
 };
 
 USTRUCT(BlueprintType)
@@ -109,6 +115,8 @@ struct FWingsuitTelemetry
 
 		UPROPERTY(BlueprintReadOnly, Category = "Wingsuit") float IndicatedAirspeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Wingsuit") float TrueAirspeedKmh = 0.f;
+	/** Current gust speed (m/s) from Turbulence, e.g. for camera shake or wind sound */
+	UPROPERTY(BlueprintReadOnly, Category = "Wingsuit") float GustMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Wingsuit") float HorizontalSpeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Wingsuit") float VarioMs = 0.f;
 	/** Ground glide ratio (0 when climbing) */
@@ -134,10 +142,11 @@ public:
 	 * @param DeltaTime       Real frame time (s).
 	 * @param TimeMultiplier  1 = real time, 2/4/8 = accelerated, 0 = paused.
 	 * @param WindVelocity    World wind in cm/s (not scaled by the multiplier).
+	 * @param Turbulence      0..1 gust strength (e.g. rotor score from the WindTurbulence textures); 0 = calm.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Wingsuit", meta = (WorldContext = "WorldContextObject"))
 		static void StepWingsuit(const UObject* WorldContextObject, const FWingsuitParams& Params, const FWingsuitInputs& Inputs,
-			UPARAM(ref) FWingsuitState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity,
+			UPARAM(ref) FWingsuitState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity, float Turbulence,
 			FWingsuitTelemetry& Telemetry);
 
 	/**

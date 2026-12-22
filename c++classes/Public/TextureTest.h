@@ -45,7 +45,7 @@ public:
 		void ImgToBytearray(UTexture2D* in, TArray<uint8>& out, int32& x, int32& y);
 
 	UFUNCTION(BlueprintCallable, Category = "seppp")
-		void ReadTexXY(TArray<uint8> in, const float x, const float y, const int w, const int h, int32& r, int32& g, int32& b, int32& i);
+		void ReadTexXY(TArray<uint8> in, const float x, const float y, const int w, const int h, int32& r, int32& g, int32& b, int32& i, int32& a);
 
 
 private:

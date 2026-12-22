@@ -1,5 +1,6 @@
 #include "ParagliderFlightModel.h"
 #include "FlightModelOrigin.h"
+#include "FlightModelTurbulence.h"
 #include "Misc/Crc.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -272,7 +273,15 @@ namespace ParagliderFM
 
 			const float U = FVector::DotProduct(V, Pn.X);
 			const float W = FVector::DotProduct(V, Pn.Z);
-			const float Alpha = FMath::Atan2(-W, U) + Ctl.Incidence[i];
+			float Alpha = FMath::Atan2(-W, U) + Ctl.Incidence[i];
+			// Atan2 wraps at 180 deg: when the wing falls back past the vertical (flow from behind and above),
+			// the AoA would jump to a large negative value and count as a frontal collapse. That is really a
+			// deep stall: keep counting past 180 deg, so the wing stays stalled and shoots forward on brake release.
+			// A frontal collapse needs flow onto the top surface from the front, i.e. -90 deg < AoA < CollapseAlpha.
+			if (Alpha < -HALF_PI)
+			{
+				Alpha += 2.f * PI;
+			}
 			const FCoeffs C = WingCoeffs(Wing, Alpha, Ctl.Brake[i], Ctl.CamberCL);
 
 			const float QA = 0.5f * Rho * Speed * Speed * HalfArea;
@@ -479,7 +488,7 @@ namespace ParagliderFM
 }
 
 void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, const FParagliderParams& Params, const FParagliderInputs& Inputs,
-	FParagliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity,
+	FParagliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity, float Turbulence,
 	FParagliderTelemetry& Telemetry)
 {
 	// Follow world origin rebasing before anything uses State.Location
@@ -524,14 +533,17 @@ void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, c
 
 	FVector VelMs = State.Velocity * CmToM;
 	FVector Omega = State.AngularVelocity;
+	FVector Gust = State.GustVelocity;
+	FVector GustRates = State.GustRates;
 	FQuat Rot = State.Rotation.GetNormalized();
 	FAeroResult Aero;
 
 	for (int32 i = 0; i < Steps; ++i)
 	{
 		const float AltitudeM = FlightModelOrigin::AbsoluteHeightM(State.Location, State.WorldOrigin) + Params.WorldOriginAltitudeM;
-		const FVector AirVelBody = Rot.UnrotateVector(VelMs - WindMs);
-		Aero = ComputeAero(Wing, Ctl, AirDensity(AltitudeM), AirVelBody, Omega);
+		FlightModelTurbulence::Step(Turbulence, (VelMs - WindMs - Gust).Size(), H, Wing.FlatSpan, Gust, GustRates);
+		const FVector AirVelBody = Rot.UnrotateVector(VelMs - WindMs - Gust);
+		Aero = ComputeAero(Wing, Ctl, AirDensity(AltitudeM), AirVelBody, Omega - GustRates);
 
 		const FVector AccelWorld = Rot.RotateVector(Aero.Force) / Wing.Mass + FVector(0.f, 0.f, -Gravity);
 		VelMs += AccelWorld * H;
@@ -551,6 +563,8 @@ void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, c
 
 	State.Velocity = VelMs * MToCm;
 	State.AngularVelocity = Omega;
+	State.GustVelocity = Gust;
+	State.GustRates = GustRates;
 	State.Rotation = Rot;
 
 	// --- Telemetry (per simulated second) ---
@@ -558,6 +572,7 @@ void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, c
 	const float Rho = AirDensity(AltitudeM);
 	const float Sink = -VelMs.Z;
 	Telemetry.TrueAirspeedKmh = Aero.Airspeed * 3.6f;
+	Telemetry.GustMs = Gust.Size();
 	Telemetry.IndicatedAirspeedKmh = Aero.Airspeed * FMath::Sqrt(Rho / RhoSeaLevel) * 3.6f;
 	Telemetry.VarioMs = VelMs.Z;
 	Telemetry.AltitudeM = AltitudeM;
@@ -646,6 +661,7 @@ bool UParagliderFlightModel::ParagliderParamsFromJsonObject(const TSharedPtr<FJs
 	}
 
 	Json->TryGetStringField(TEXT("Name"), OutName);
+	Json->TryGetStringField(TEXT("TextureName"), OutParams.TextureName); // missing: keep BaseParams' texture
 
 	FString ClassName;
 	if (Json->TryGetStringField(TEXT("WingClass"), ClassName))

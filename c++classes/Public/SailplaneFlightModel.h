@@ -52,6 +52,9 @@ struct FSailplaneParams
 {
 	GENERATED_BODY()
 
+	/** Texture (skin) of the aircraft, chosen in the task designer's TEXTURE dropdown. Empty = default texture. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance") FString TextureName;
+
 		// --- Mass & geometry ---
 		UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Geometry") float MassKg = 400.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Geometry") float WingAreaM2 = 10.5f;
@@ -111,6 +114,8 @@ struct FSailplaneParams
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roll") float ClBeta = -0.12f;   // dihedral effect
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roll") float ClP = -0.6f;       // roll damping
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roll") float ClPStalled = 0.2f; // autorotation when stalled (spins)
+	/** Non-dimensional roll rate (p*b/2V) at which stalled autorotation stops accelerating: lower = slower spin */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roll") float SpinRateLimit = 0.25f;
 	/** Roll due to yaw rate (outer wing faster). Too high = spiral instability / overbanking. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roll") float ClR = 0.06f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Roll") float ClAileron = 0.06f;
@@ -172,6 +177,9 @@ struct FSailplaneState
 	/** World origin (rebasing) that Location is relative to; maintained by StepSailplane */
 	UPROPERTY() FIntVector WorldOrigin = FIntVector::ZeroValue;
 	UPROPERTY() bool bWorldOriginSet = false;
+	/** Turbulence gusts (see FlightModelTurbulence.h): velocity (world, m/s) and air rotation (body, rad/s) */
+	UPROPERTY() FVector GustVelocity = FVector::ZeroVector;
+	UPROPERTY() FVector GustRates = FVector::ZeroVector;
 	/** Any contact point touches the ground */
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") bool bOnGround = false;
 	/** Sink rate (m/s) at the moment of the last touchdown - use it for "hard landing" / crash checks */
@@ -188,6 +196,8 @@ struct FSailplaneTelemetry
 
 		UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float IndicatedAirspeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float TrueAirspeedKmh = 0.f;
+	/** Current gust speed (m/s) from Turbulence, e.g. for camera shake or wind sound */
+	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float GustMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float VarioMs = 0.f;          // total vertical speed
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float AltitudeM = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Sailplane") float AngleOfAttackDeg = 0.f;
@@ -225,10 +235,11 @@ public:
 	 * @param DeltaTime       Real frame time (s), e.g. Tick's DeltaSeconds.
 	 * @param TimeMultiplier  1 = real time, 2/4/8 = accelerated, 0 = paused.
 	 * @param WindVelocity    World wind in cm/s (not scaled by the multiplier). Thermals / ridge lift go in Z.
+	 * @param Turbulence      0..1 gust strength (e.g. rotor score from the WindTurbulence textures); 0 = calm.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Sailplane", meta = (WorldContext = "WorldContextObject"))
 		static void StepSailplane(const UObject* WorldContextObject, const FSailplaneParams& Params, const FSailplaneInputs& Inputs,
-			UPARAM(ref) FSailplaneState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity,
+			UPARAM(ref) FSailplaneState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity, float Turbulence,
 			FSailplaneTelemetry& Telemetry);
 
 	/** Creates a state flying straight along the given rotation's forward vector. */

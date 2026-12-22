@@ -72,6 +72,9 @@ struct FParagliderParams
 {
 	GENERATED_BODY()
 
+	/** Texture (skin) of the aircraft, chosen in the task designer's TEXTURE dropdown. Empty = default texture. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance") FString TextureName;
+
 		UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wing") EParagliderClass WingClass = EParagliderClass::EN_B;
 	/** Only used when WingClass is Custom. Start from GetParagliderClassPreset. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wing", meta = (EditCondition = "WingClass == EParagliderClass::Custom"))
@@ -169,6 +172,9 @@ struct FParagliderState
 	/** World origin (rebasing) that Location is relative to; maintained by StepParaglider */
 	UPROPERTY() FIntVector WorldOrigin = FIntVector::ZeroValue;
 	UPROPERTY() bool bWorldOriginSet = false;
+	/** Turbulence gusts (see FlightModelTurbulence.h): velocity (world, m/s) and air rotation (body, rad/s) */
+	UPROPERTY() FVector GustVelocity = FVector::ZeroVector;
+	UPROPERTY() FVector GustRates = FVector::ZeroVector;
 };
 
 USTRUCT(BlueprintType)
@@ -178,6 +184,8 @@ struct FParagliderTelemetry
 
 		UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float IndicatedAirspeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float TrueAirspeedKmh = 0.f;
+	/** Current gust speed (m/s) from Turbulence, e.g. for camera shake or wind sound */
+	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float GustMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float VarioMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float AltitudeM = 0.f;
 	/** Ground glide ratio (0 when climbing) */
@@ -199,10 +207,11 @@ class COLAB_API UParagliderFlightModel : public UBlueprintFunctionLibrary
 
 public:
 	/** Advances the simulation (sub-stepped at 120 Hz). Recalibrates automatically when Params change.
-	 *  WindVelocity in cm/s world; thermals go in Z. */
+	 *  WindVelocity in cm/s world; thermals go in Z.
+	 *  Turbulence 0..1 = gust strength (e.g. rotor score from the WindTurbulence textures); 0 = calm. */
 	UFUNCTION(BlueprintCallable, Category = "Paraglider", meta = (WorldContext = "WorldContextObject"))
 		static void StepParaglider(const UObject* WorldContextObject, const FParagliderParams& Params, const FParagliderInputs& Inputs,
-			UPARAM(ref) FParagliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity,
+			UPARAM(ref) FParagliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity, float Turbulence,
 			FParagliderTelemetry& Telemetry);
 
 	/** Creates a calibrated state flying straight ahead at trim speed. */

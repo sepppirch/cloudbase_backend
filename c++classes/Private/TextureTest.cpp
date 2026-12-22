@@ -200,31 +200,53 @@ void ATextureTest::BrushSelectNodeTexture(TArray<uint8> t1, TArray<uint8> t2, TA
 void ATextureTest::ImgToBytearray(UTexture2D* in, TArray<uint8>& out, int32& x, int32& y)
 {
 	out.Empty();
-	
+	x = 0;
+	y = 0;
+
 	// texture needs to haVE THESE sETTINGS:
 	//in->CompressionSettings = TextureCompressionSettings::TC_VectorDisplacementmap;
 	//in->MipGenSettings = TextureMipGenSettings::TMGS_NoMipmaps;
 	//in->SRGB = false;
 
-	FTexture2DMipMap* MyMipMap = &in->PlatformData->Mips[0];
-	FByteBulkData* RawImageData = &MyMipMap->BulkData;
-	uint8* Pixels = static_cast<uint8*>(RawImageData->Lock(LOCK_READ_ONLY));
-
-	x = in->GetSizeX();
-	y = in->GetSizeY();
-
-	for (int c = 0; c < (x * y); c++) {
-
-		// sort to RGBA
-		
-		out.Add(Pixels[c * 4 + 2]);
-		out.Add(Pixels[c * 4 + 1]);
-		out.Add(Pixels[c * 4]);
-		out.Add(Pixels[c * 4 + 3]);
-
+	if (!in || !in->PlatformData || in->PlatformData->Mips.Num() == 0) {
+		UE_LOG(LogTemp, Warning, TEXT("ImgToBytearray: no texture data"));
+		return;
 	}
 
-	in->PlatformData->Mips[0].BulkData.Unlock();
+	// Only uncompressed 8 bit, 4 channel formats can be read byte by byte.
+	// (VectorDisplacementmap gives B8G8R8A8; compressed formats like DXT would read as garbage.)
+	const EPixelFormat Format = in->PlatformData->PixelFormat;
+	if (Format != PF_B8G8R8A8 && Format != PF_R8G8B8A8) {
+		UE_LOG(LogTemp, Warning, TEXT("ImgToBytearray: %s has pixel format %s, set Compression Settings to VectorDisplacementmap (RGBA8)"),
+			*in->GetName(), GPixelFormats[Format].Name);
+		return;
+	}
+	const bool bBGRA = Format == PF_B8G8R8A8;
+
+	FTexture2DMipMap& Mip = in->PlatformData->Mips[0];
+	const uint8* Pixels = static_cast<const uint8*>(Mip.BulkData.Lock(LOCK_READ_ONLY));
+	if (!Pixels) {
+		Mip.BulkData.Unlock();
+		UE_LOG(LogTemp, Warning, TEXT("ImgToBytearray: %s has no CPU pixel data"), *in->GetName());
+		return;
+	}
+
+	x = Mip.SizeX;
+	y = Mip.SizeY;
+	const int32 NumPixels = x * y;
+	out.SetNumUninitialized(NumPixels * 4);
+
+	// Output is always R, G, B, A per pixel; alpha is copied as it is
+	for (int32 c = 0; c < NumPixels; c++) {
+		const uint8* P = Pixels + c * 4;
+		uint8* O = out.GetData() + c * 4;
+		O[0] = bBGRA ? P[2] : P[0];
+		O[1] = P[1];
+		O[2] = bBGRA ? P[0] : P[2];
+		O[3] = P[3];
+	}
+
+	Mip.BulkData.Unlock();
 	in->UpdateResource();
 }
 
@@ -292,20 +314,22 @@ void ATextureTest::ReadNode(TArray<uint8> t1, TArray<uint8> t2, TArray<uint8> t1
 
 }
 
-void ATextureTest::ReadTexXY(TArray<uint8> in, const float x, const float y, const int w, const int h, int32& r, int32& g, int32& b, int32& i) {
-	 
-	 
+void ATextureTest::ReadTexXY(TArray<uint8> in, const float x, const float y, const int w, const int h, int32& r, int32& g, int32& b, int32& i, int32& a) {
+
+
 	i = int(x * w) + int(y * w) * h;
 
 	if (i >-1 && i < in.Num() / 4) {
 		b = in[i * 4 + BLUE];
 		g = in[i * 4 + GREEN];
 		r = in[i * 4 + RED];
+		a = in[i * 4 + ALPHA];
 	}
 	else {
 		b = 0;
 		g = 0;
 		r = 0;
+		a = 0;
 	}
 	 
 

@@ -8,6 +8,8 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "ParagliderFlightModel.generated.h"
 
+class FJsonObject;
+
 UENUM(BlueprintType)
 enum class EParagliderClass : uint8
 {
@@ -70,6 +72,9 @@ struct FParagliderParams
 {
 	GENERATED_BODY()
 
+	/** Texture (skin) of the aircraft, chosen in the task designer's TEXTURE dropdown. Empty = default texture. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance") FString TextureName;
+
 		UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wing") EParagliderClass WingClass = EParagliderClass::EN_B;
 	/** Only used when WingClass is Custom. Start from GetParagliderClassPreset. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Wing", meta = (EditCondition = "WingClass == EParagliderClass::Custom"))
@@ -103,6 +108,16 @@ struct FParagliderParams
 	/** Fraction of yaw stability lost when the wing is stalled */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float StallYawLoss = 0.9f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float WorldOriginAltitudeM = 0.f;
+
+	// --- Handling overrides (set from the in-game menu); 0 = use the wing class value ---
+	/** >1 = soft first part of brake travel */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float BrakeCurve = 0.f;
+	/** CnR override (negative = damping) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float YawDamping = 0.f;
+	/** ClP override (negative = damping) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float RollDamping = 0.f;
+	/** CmQ override (negative = damping) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced") float PitchDamping = 0.f;
 };
 
 /** Derived numbers for UI / debugging and for placing the canopy mesh. */
@@ -157,6 +172,9 @@ struct FParagliderState
 	/** World origin (rebasing) that Location is relative to; maintained by StepParaglider */
 	UPROPERTY() FIntVector WorldOrigin = FIntVector::ZeroValue;
 	UPROPERTY() bool bWorldOriginSet = false;
+	/** Turbulence gusts (see FlightModelTurbulence.h): velocity (world, m/s) and air rotation (body, rad/s) */
+	UPROPERTY() FVector GustVelocity = FVector::ZeroVector;
+	UPROPERTY() FVector GustRates = FVector::ZeroVector;
 };
 
 USTRUCT(BlueprintType)
@@ -166,6 +184,8 @@ struct FParagliderTelemetry
 
 		UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float IndicatedAirspeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float TrueAirspeedKmh = 0.f;
+	/** Current gust speed (m/s) from Turbulence, e.g. for camera shake or wind sound */
+	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float GustMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float VarioMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Paraglider") float AltitudeM = 0.f;
 	/** Ground glide ratio (0 when climbing) */
@@ -187,10 +207,11 @@ class COLAB_API UParagliderFlightModel : public UBlueprintFunctionLibrary
 
 public:
 	/** Advances the simulation (sub-stepped at 120 Hz). Recalibrates automatically when Params change.
-	 *  WindVelocity in cm/s world; thermals go in Z. */
+	 *  WindVelocity in cm/s world; thermals go in Z.
+	 *  Turbulence 0..1 = gust strength (e.g. rotor score from the WindTurbulence textures); 0 = calm. */
 	UFUNCTION(BlueprintCallable, Category = "Paraglider", meta = (WorldContext = "WorldContextObject"))
 		static void StepParaglider(const UObject* WorldContextObject, const FParagliderParams& Params, const FParagliderInputs& Inputs,
-			UPARAM(ref) FParagliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity,
+			UPARAM(ref) FParagliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity, float Turbulence,
 			FParagliderTelemetry& Telemetry);
 
 	/** Creates a calibrated state flying straight ahead at trim speed. */
@@ -207,4 +228,18 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Paraglider")
 		static FTransform GetParagliderTransform(const FParagliderState& State);
+
+	/**
+	 * Converts the JSON string sent by the in-game menu (PGparam / savePGparam / main FLY) into paraglider params.
+	 * Starts from BaseParams and overwrites only the fields present in the JSON.
+	 * OutName is the wing name typed in the menu (empty if none).
+	 * Returns false if the string is not valid JSON (OutParams = BaseParams then).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Paraglider")
+		static bool ParagliderParamsFromJson(const FString& JsonString, const FParagliderParams& BaseParams,
+			FParagliderParams& OutParams, FString& OutName);
+
+	/** Same as ParagliderParamsFromJson, for C++ code that already has a parsed object. */
+	static bool ParagliderParamsFromJsonObject(const TSharedPtr<FJsonObject>& Json, const FParagliderParams& BaseParams,
+		FParagliderParams& OutParams, FString& OutName);
 };

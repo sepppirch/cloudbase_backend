@@ -722,11 +722,10 @@
             <div class="pghint">clouddist (500000 = default)</div>
         </div>
         <div class="pgrow">
-            <div class="pglabel"><span>VOLUMETRIC CLOUDS</span></div>
-            <input type="number" id="set_vcloud" step="any" style="width: 90%;" oninput="settingsChanged()">
+            <div class="pglabel"><label><input type="checkbox" id="set_vcloud" onchange="settingsChanged()"> VOLUMETRIC CLOUDS</label></div>
             <div class="pghint">vcloud</div>
         </div>
-        <div class="pgsection">MULTIPLAYER</div>
+        <div class="pgsection">DISPLAY</div>
         <div class="pgrow">
             <div class="pglabel"><label><input type="checkbox" id="set_labelsPeaks" onchange="settingsChanged()"> PEAK LABELS</label></div>
         </div>
@@ -736,6 +735,20 @@
         <div class="pgrow">
             <div class="pglabel"><label><input type="checkbox" id="set_tracksPlayers" onchange="settingsChanged()"> PLAYER TRACKS</label></div>
         </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_ranking" onchange="settingsChanged()"> RANKING</label></div>
+            <div class="pghint">ranking</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><label><input type="checkbox" id="set_taskcylinder" onchange="settingsChanged()"> TASK CYLINDER</label></div>
+            <div class="pghint">taskcylinder</div>
+        </div>
+        <div class="pgsection">VR</div>
+        <div class="pgrow">
+            <input type="button" value="START VR" onclick="startVR();" />
+            <span class="pghint" style="display: inline;">press alt + V to exit, alt+R to reorient Headset</span>
+        </div>
+        <div class="pgsection">MULTIPLAYER</div>
         <div class="pgrow">
             <div class="pglabel"><span>SERVER</span></div>
             <input type="text" id="set_server" style="width: 90%;" oninput="settingsChanged()">
@@ -787,6 +800,11 @@
             <div class="pglabel"><span>NAME</span></div>
             <input type="text" id="pgName" value="My wing" maxlength="40" oninput="pgChanged(); document.getElementById('pgStatus').innerText = '';" style="width: 90%;">
             <div class="pghint" id="pgStatus" style="font-weight: bold;"></div>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>TEXTURE</span></div>
+            <select id="pgTexture" onchange="pgChanged()" style="width: 90%;"></select>
         </div>
 
         <div class="pgrow">
@@ -1035,6 +1053,11 @@
             <div class="pghint" id="ws_Status" style="font-weight: bold;"></div>
         </div>
 
+        <div class="pgrow">
+            <div class="pglabel"><span>TEXTURE</span></div>
+            <select id="ws_Texture" onchange="acChanged('ws')" style="width: 90%;"></select>
+        </div>
+
             <div class="pgrow">
                 <div class="pglabel"><span>MASS</span><span class="pgvalue" id="ws_MassKgVal"></span></div>
                 <input type="range" id="ws_MassKg" min="50" max="130" step="1" value="85" oninput="acChanged('ws')">
@@ -1195,6 +1218,11 @@
             <div class="pglabel"><span>NAME</span></div>
             <input type="text" id="sp_Name" value="My glider" maxlength="40" oninput="acChanged('sp'); document.getElementById('sp_Status').innerText = '';" style="width: 90%;">
             <div class="pghint" id="sp_Status" style="font-weight: bold;"></div>
+        </div>
+
+        <div class="pgrow">
+            <div class="pglabel"><span>TEXTURE</span></div>
+            <select id="sp_Texture" onchange="acChanged('sp')" style="width: 90%;"></select>
         </div>
 
             <div class="pgrow">
@@ -1491,6 +1519,11 @@
             <div class="pghint" id="hg_Status" style="font-weight: bold;"></div>
         </div>
 
+        <div class="pgrow">
+            <div class="pglabel"><span>TEXTURE</span></div>
+            <select id="hg_Texture" onchange="acChanged('hg')" style="width: 90%;"></select>
+        </div>
+
             <div class="pgrow">
                 <div class="pglabel"><span>PILOT WEIGHT</span><span class="pgvalue" id="hg_PilotWeightKgVal"></span></div>
                 <input type="range" id="hg_PilotWeightKg" min="40" max="130" step="1" value="80" oninput="acChanged('hg')">
@@ -1775,6 +1808,11 @@ Add a short discription of the weather conditions - will be shown in pre flight 
                     </div>
                 </div>
                 <h1 style="background-color: #4a9eff;">CLOUDS</h1><br>
+                <h3>CLOUDBASE (m)</h3>
+                <input type="number" value="2500" step="1" id="cloudbase" style="width: 6em;">
+                <h3>CLOUDTOPS (m)</h3>
+                <input type="number" value="4000" step="1" id="cloudtops" style="width: 6em;">
+                <br><br>
                 <div class="row">
                     <div class="column" id="cCLOUDCOVER VS TIME">
                         <mc-bezier name="CLOUDCOVER VS TIME" id="CLOUDCOVER VS TIME" xaxis="TIME" yaxis="CLOUDS %"
@@ -2009,9 +2047,30 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         console.log(data);
         populateTasklist(x["tasks"]);
     }
+    // After a track is saved, ask Unreal for the task again and use the answer only to refresh
+    // the tracks dropdown (a full updateTaskCreator would throw away unsaved edits in the form).
+    var tracklistRefreshPending = false;
+    var tracklistRefreshTimer = null;
+    function refreshTracklist(taskname) {
+        if (!taskname) {
+            return; // task not named yet: Unreal has no tracks for it
+        }
+        tracklistRefreshPending = true;
+        clearTimeout(tracklistRefreshTimer);
+        // if Unreal never answers (e.g. task not saved yet), don't swallow the next real loadtask
+        tracklistRefreshTimer = setTimeout(function () { tracklistRefreshPending = false; }, 3000);
+        ue4("loadtask", { "name": taskname });
+    }
+
     ue.interface.updatetask = function (data) {
         //console.log(data);
         x = JSON.parse(data);
+        if (tracklistRefreshPending) {
+            tracklistRefreshPending = false;
+            clearTimeout(tracklistRefreshTimer);
+            populateTracklist(x["tracks"] || []);
+            return;
+        }
         //console.log(x["name"]);
         updateTaskCreator(x);
         //reloadmap();
@@ -2043,8 +2102,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         var opt = document.createElement('option');
         opt.value = "none";
         opt.innerHTML =  "none";
-        opt.selected = "selected";
         select.appendChild(opt);
+        select.value = "none";
     }
 
     function loadtask() {
@@ -2330,6 +2389,11 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         //document.getElementById("fly").style.visibility = "hidden";
     }
 
+    // Page -> Unreal: ue4("startvr", {}) switches to the headset (alt+V exits, alt+R reorients)
+    function startVR() {
+        ue4("startvr", {});
+    }
+
     function multiplayer() {
         ue4("url", serverUrl);
         console.log(serverUrl);
@@ -2339,7 +2403,10 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ue4("quit", { "quit": "yes" });
     }
     function reset() {
-        ue4("reset", { "quit": "yes" });
+        ue4("reset", { "quit": "yes" }); // SAVE: Unreal saves the flown track
+        // give Unreal a moment to write the track, then reload the tracks dropdown
+        const taskname = document.getElementById("taskname").value || document.getElementById("tasklist").value;
+        setTimeout(function () { refreshTracklist(taskname); }, 500);
     }
     function reloadmap() {
         map.invalidateSize();
@@ -2355,6 +2422,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         let cltr = document.getElementById("cltr").value;
         let turb = document.getElementById("turb").value;
         let tdiam = document.getElementById("tdiam").value;
+        let cloudbase = parseInt(document.getElementById("cloudbase").value, 10);
+        let cloudtops = parseInt(document.getElementById("cloudtops").value, 10);
         //console.log(wdir);
         let description = document.getElementById("description").value;
         let wdescription = document.getElementById("wdescription").value;
@@ -2367,10 +2436,14 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         const collection = document.getElementsByTagName("mc-bezier");
 
         console.log(taskCylinder[0])
-        var outjson = { "name": name, "description": description, "wdescription": wdescription, "creator": creator, "time": timestringtoInt(ttime + ":00"), "aircraft": aircraft, "winddir": wdir, "tofflat": takeoff.getLatLng()["lat"], "tofflon": takeoff.getLatLng()["lng"], "cylinder": taskCylinder, "beziers": [], "cloudtresh":cltr ,"turbulence": turb,"tdiam":tdiam, "track": track}
-        outjson["paraglider"] = getParagliderParams();
-        for (const t in AC) {
-            outjson[AC[t].json] = acGetParams(t); // "wingsuit", "sailplane", "hangglider"
+        var outjson = { "name": name, "description": description, "wdescription": wdescription, "creator": creator, "time": timestringtoInt(ttime + ":00"), "aircraft": aircraft, "winddir": wdir, "tofflat": takeoff.getLatLng()["lat"], "tofflon": takeoff.getLatLng()["lng"], "cylinder": taskCylinder, "beziers": [], "cloudtresh":cltr ,"turbulence": turb,"tdiam":tdiam, "cloudbase": isFinite(cloudbase) ? cloudbase : 2500, "cloudtops": isFinite(cloudtops) ? cloudtops : 4000, "track": track}
+        // Only the parameters of the task's aircraft (Spectator: none)
+        const acKey = { Wingsuit: "ws", Glider: "sp", Hangglider: "hg" }[aircraft];
+        // under one key, "parameters"; Unreal picks the struct by "aircraft"
+        if (aircraft === "Paraglider") {
+            outjson["parameters"] = getParagliderParams();
+        } else if (acKey) {
+            outjson["parameters"] = acGetParams(acKey);
         }
         for (let i = 0; i < collection.length; i++) {
             var thisBezier = { "name": collection[i].getAttribute("name"), "xaxis": collection[i].getAttribute("xaxis"), "yaxis": collection[i].getAttribute("yaxis"), "xmin": collection[i].getAttribute("xmin"), "ymin": collection[i].getAttribute("ymin"), "xmax": collection[i].getAttribute("xmax"), "ymax": collection[i].getAttribute("ymax"), "p0x": collection[i].getAttribute("p0x"), "p0y": collection[i].getAttribute("p0y"), "p1x": collection[i].getAttribute("p1x"), "p1y": collection[i].getAttribute("p1y"), "p2x": collection[i].getAttribute("p2x"), "p2y": collection[i].getAttribute("p2y"), "p3x": collection[i].getAttribute("p3x"), "p3y": collection[i].getAttribute("p3y"), "p4x": collection[i].getAttribute("p4x"), "p4y": collection[i].getAttribute("p4y"), "p5x": collection[i].getAttribute("p5x"), "p5y": collection[i].getAttribute("p5y"), "p6x": collection[i].getAttribute("p6x"), "p6y": collection[i].getAttribute("p6y") };
@@ -2493,6 +2566,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         panel.style.display = panel.style.display === "block" ? "none" : "block";
         if (panel.style.display === "block") {
             ue4("getPGlist", {}); // Unreal answers with ue.interface.pglist
+            ue4("getPGtextures", {}); // Unreal answers with ue.interface.pgtextures
             if (window.pgPendingError) {
                 document.getElementById("pgStatus").innerText = window.pgPendingError;
             }
@@ -2510,6 +2584,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     function getParagliderParams() {
         const p = {
             Name: document.getElementById("pgName").value.trim(), // not a FParagliderParams field; the JSON converter ignores it
+            TextureName: document.getElementById("pgTexture").value, // "" = default texture
             WingClass: document.getElementById("pgWingClass").value
         };
         for (const key of PG_PLAIN) {
@@ -2534,6 +2609,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     function setParagliderParams(p) {
         p = Object.assign({}, PG_DEFAULTS, p || {});
         document.getElementById("pgName").value = p.Name;
+        texFill(document.getElementById("pgTexture"), pgTextureNames || [], (typeof p.TextureName === "string") ? p.TextureName : "");
         if (p.CustomClass) {
             setCustomClass(p.CustomClass); // before the class-default sliders read it
         }
@@ -2614,6 +2690,44 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         return typeof data === "string" ? JSON.parse(data) : data;
     }
 
+    // ---------------- Textures ----------------
+    // Unreal -> page: ue.interface.pgtextures / wstextures / sptextures / hgtextures(data) fill the TEXTURE dropdown
+    //                 of that aircraft. data: {"textures": ["name", ...]} or a plain array (JSON string or object).
+    // Page -> Unreal: ue4("getPGtextures" / "getWStextures" / "getSPtextures" / "getHGtextures", {}) when a panel opens.
+    // The choice is sent as "TextureName" in the aircraft's params; "" = default texture.
+    var pgTextureNames = [];
+
+    function texParseList(data) {
+        const x = pgParseUe(data);
+        const list = Array.isArray(x) ? x : ((x && Array.isArray(x["textures"])) ? x["textures"] : []);
+        return list.filter(n => typeof n === "string" && n.length > 0);
+    }
+
+    function texFill(select, names, selected) {
+        const all = names.slice();
+        if (selected && all.indexOf(selected) < 0) {
+            all.unshift(selected); // keep a saved choice even if Unreal has not listed it (yet)
+        }
+        select.options.length = 0;
+        const def = document.createElement("option");
+        def.value = "";
+        def.innerText = "-- default --";
+        select.appendChild(def);
+        for (const n of all) {
+            const o = document.createElement("option");
+            o.value = n;
+            o.innerText = n;
+            select.appendChild(o);
+        }
+        select.value = selected || "";
+    }
+
+    ue.interface.pgtextures = function (data) {
+        pgTextureNames = texParseList(data);
+        const select = document.getElementById("pgTexture");
+        texFill(select, pgTextureNames, select.value);
+    };
+
     ue.interface.pglist = function (data) {
         const x = pgParseUe(data);
         pgSavedNames = (x && x["wings"]) ? x["wings"].slice() : [];
@@ -2688,19 +2802,22 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     // Page -> Unreal: ue4(ev.list, {}) when the panel opens, ue4(ev.load, {"name": ...}), ue4(ev.save, params),
     //                 ue4(ev.submit, params) for "FLY WITH THIS ...".
     // Unreal -> page: ue.interface[ue.list]({"wings": [names]}), ue.interface[ue.param](params)
+    // Textures: ue4(ev.textures, {}) when the panel opens; Unreal answers ue.interface[ue.textures]({"textures": [names]})
+    //           (wstextures / sptextures / hgtextures). The choice is sent as "TextureName" ("" = default).
     // GENERATED by aircraft_setup.py - edit the field table there.
     const AC = {"ws":
-        {"json":"wingsuit","name":"My suit","noun":"suit","storage":"cloudbase.wingsuit","ev":{"list":"getWSlist","load":"loadWSparam","save":"saveWSparam","submit":"WSparam"},"ue":{"list":"wslist","param":"wsparam"},"fields":[{"id":"MassKg","key":"MassKg","def":85,"digits":0,"unit":" kg"},{"id":"BestGlideRatio","key":"BestGlideRatio","def":3,"digits":1,"unit":""},{"id":"BestGlideSpeedKmh","key":"BestGlideSpeedKmh","def":150,"digits":0,"unit":" km/h"},{"id":"WingAreaM2","key":"WingAreaM2","def":1.6,"digits":2,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":1.9,"digits":2,"unit":" m"},{"id":"MaxRollRateDegS","key":"MaxRollRateDegS","def":90,"digits":0,"unit":" deg/s"},{"id":"PitchRangeDeg","key":"PitchRangeDeg","def":11,"digits":1,"unit":" deg"},{"id":"ReferenceChordM","key":"ReferenceChordM","def":0.9,"digits":2,"unit":" m"},{"id":"InertiaX","key":"Inertia","def":12,"digits":1,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":23,"digits":1,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":30,"digits":1,"unit":" kg m\u00b2","comp":"Z"},{"id":"InflationStartSpeedKmh","key":"InflationStartSpeedKmh","def":50,"digits":0,"unit":" km/h"},{"id":"FullFlightSpeedKmh","key":"FullFlightSpeedKmh","def":100,"digits":0,"unit":" km/h"},{"id":"InflationTime","key":"InflationTime","def":0.8,"digits":1,"unit":" s"},{"id":"BodyCL","key":"BodyCL","def":0.3,"digits":2,"unit":""},{"id":"DragAreaHeadDownM2","key":"DragAreaHeadDownM2","def":0.2,"digits":2,"unit":" m\u00b2"},{"id":"DragAreaFlatM2","key":"DragAreaFlatM2","def":0.5,"digits":2,"unit":" m\u00b2"},{"id":"StallAlphaDeg","key":"StallAlphaDeg","def":22,"digits":1,"unit":" deg"},{"id":"StallSharpnessDeg","key":"StallSharpnessDeg","def":2,"digits":1,"unit":" deg"},{"id":"PostStallCL","key":"PostStallCL","def":0.8,"digits":2,"unit":""},{"id":"PostStallCD","key":"PostStallCD","def":1,"digits":2,"unit":""},{"id":"PitchStability","key":"PitchStability","def":-0.8,"digits":2,"unit":""},{"id":"PitchDamping","key":"PitchDamping","def":-8,"digits":1,"unit":""},{"id":"RollDamping","key":"RollDamping","def":-0.4,"digits":2,"unit":""},{"id":"DihedralEffect","key":"DihedralEffect","def":-0.05,"digits":3,"unit":""},{"id":"YawStability","key":"YawStability","def":0.1,"digits":3,"unit":""},{"id":"YawDamping","key":"YawDamping","def":-0.15,"digits":3,"unit":""},{"id":"SideForce","key":"SideForce","def":-0.3,"digits":2,"unit":""},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"}]},"sp":
-        {"json":"sailplane","name":"My glider","noun":"glider","storage":"cloudbase.sailplane","ev":{"list":"getSPlist","load":"loadSPparam","save":"saveSPparam","submit":"SPparam"},"ue":{"list":"splist","param":"spparam"},"fields":[{"id":"MassKg","key":"MassKg","def":400,"digits":0,"unit":" kg"},{"id":"WingAreaM2","key":"WingAreaM2","def":10.5,"digits":1,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":15,"digits":1,"unit":" m"},{"id":"TrimAuthority","key":"TrimAuthority","def":0.3,"digits":2,"unit":""},{"id":"PhugoidDamping","key":"PhugoidDamping","def":0.5,"digits":2,"unit":""},{"id":"MaxStaticThrustN","key":"MaxStaticThrustN","def":0,"digits":0,"unit":" N"},{"id":"bRetractableEngine","key":"bRetractableEngine","bool":true,"def":false},{"id":"MeanChordM","key":"MeanChordM","def":0.7,"digits":2,"unit":" m"},{"id":"OswaldEfficiency","key":"OswaldEfficiency","def":0.9,"digits":2,"unit":""},{"id":"InertiaX","key":"Inertia","def":1800,"digits":0,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":700,"digits":0,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":2500,"digits":0,"unit":" kg m\u00b2","comp":"Z"},{"id":"CL0","key":"CL0","def":0.3,"digits":2,"unit":""},{"id":"CLAlpha","key":"CLAlpha","def":5.7,"digits":2,"unit":" /rad"},{"id":"CLMax","key":"CLMax","def":1.4,"digits":2,"unit":""},{"id":"CLMin","key":"CLMin","def":-0.8,"digits":2,"unit":""},{"id":"StallSharpness","key":"StallSharpness","def":0.03,"digits":3,"unit":" rad"},{"id":"CD0","key":"CD0","def":0.01,"digits":4,"unit":""},{"id":"CDBeta","key":"CDBeta","def":0.3,"digits":2,"unit":""},{"id":"CYBeta","key":"CYBeta","def":-0.4,"digits":2,"unit":""},{"id":"CYRudder","key":"CYRudder","def":-0.1,"digits":3,"unit":""},{"id":"CDAirbrake","key":"CDAirbrake","def":0.04,"digits":3,"unit":""},{"id":"AirbrakeLiftLoss","key":"AirbrakeLiftLoss","def":0.1,"digits":2,"unit":""},{"id":"CmAirbrake","key":"CmAirbrake","def":0,"digits":3,"unit":""},{"id":"ZeroThrustSpeedKmh","key":"ZeroThrustSpeedKmh","def":220,"digits":0,"unit":" km/h"},{"id":"ThrustLineHeightM","key":"ThrustLineHeightM","def":0,"digits":2,"unit":" m"},{"id":"CDEngineDeployed","key":"CDEngineDeployed","def":0.012,"digits":3,"unit":""},{"id":"Cm0","key":"Cm0","def":0.117,"digits":3,"unit":""},{"id":"CmAlpha","key":"CmAlpha","def":-2,"digits":2,"unit":""},{"id":"CmQ","key":"CmQ","def":-35,"digits":0,"unit":""},{"id":"CmElevator","key":"CmElevator","def":0.34,"digits":2,"unit":""},{"id":"PhugoidTimeConstant","key":"PhugoidTimeConstant","def":15,"digits":0,"unit":" s"},{"id":"ClBeta","key":"ClBeta","def":-0.12,"digits":3,"unit":""},{"id":"ClP","key":"ClP","def":-0.6,"digits":2,"unit":""},{"id":"ClPStalled","key":"ClPStalled","def":0.2,"digits":2,"unit":""},{"id":"ClR","key":"ClR","def":0.06,"digits":3,"unit":""},{"id":"ClAileron","key":"ClAileron","def":0.06,"digits":3,"unit":""},{"id":"CnBeta","key":"CnBeta","def":0.09,"digits":3,"unit":""},{"id":"CnR","key":"CnR","def":-0.1,"digits":3,"unit":""},{"id":"CnP","key":"CnP","def":-0.03,"digits":3,"unit":""},{"id":"CnAileron","key":"CnAileron","def":-0.008,"digits":3,"unit":""},{"id":"CnRudder","key":"CnRudder","def":0.025,"digits":3,"unit":""},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"},{"id":"MainWheelPositionMX","key":"MainWheelPositionM","def":0.1,"digits":2,"unit":" m","comp":"X"},{"id":"MainWheelPositionMZ","key":"MainWheelPositionM","def":-0.65,"digits":2,"unit":" m","comp":"Z"},{"id":"TailWheelPositionMX","key":"TailWheelPositionM","def":-4.6,"digits":1,"unit":" m","comp":"X"},{"id":"TailWheelPositionMZ","key":"TailWheelPositionM","def":-0.35,"digits":2,"unit":" m","comp":"Z"},{"id":"NoseSkidPositionMX","key":"NoseSkidPositionM","def":1.6,"digits":1,"unit":" m","comp":"X"},{"id":"NoseSkidPositionMZ","key":"NoseSkidPositionM","def":-0.5,"digits":2,"unit":" m","comp":"Z"},{"id":"WingTipHeightM","key":"WingTipHeightM","def":0.2,"digits":2,"unit":" m"},{"id":"MainWheelStiffness","key":"MainWheelStiffness","def":90000,"digits":0,"unit":" N/m"},{"id":"TailWheelStiffness","key":"TailWheelStiffness","def":30000,"digits":0,"unit":" N/m"},{"id":"SkidStiffness","key":"SkidStiffness","def":20000,"digits":0,"unit":" N/m"},{"id":"GearDampingRatio","key":"GearDampingRatio","def":0.6,"digits":2,"unit":""},{"id":"RollingFriction","key":"RollingFriction","def":0.05,"digits":3,"unit":""},{"id":"WheelSideFriction","key":"WheelSideFriction","def":0.8,"digits":2,"unit":""},{"id":"WheelBrakeFriction","key":"WheelBrakeFriction","def":0.25,"digits":2,"unit":""},{"id":"SkidFriction","key":"SkidFriction","def":0.5,"digits":2,"unit":""},{"id":"bAirbrakesBrakeWheel","key":"bAirbrakesBrakeWheel","bool":true,"def":true}]},"hg":
-        {"json":"hangglider","name":"My hang glider","noun":"glider","storage":"cloudbase.hangglider","ev":{"list":"getHGlist","load":"loadHGparam","save":"saveHGparam","submit":"HGparam"},"ue":{"list":"hglist","param":"hgparam"},"fields":[{"id":"PilotWeightKg","key":"PilotWeightKg","def":80,"digits":0,"unit":" kg"},{"id":"GliderMassKg","key":"GliderMassKg","def":30,"digits":0,"unit":" kg"},{"id":"WingAreaM2","key":"WingAreaM2","def":14,"digits":1,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":10,"digits":1,"unit":" m"},{"id":"TrimSpeedKmh","key":"TrimSpeedKmh","def":37,"digits":1,"unit":" km/h"},{"id":"BestGlideRatio","key":"BestGlideRatio","def":13,"digits":1,"unit":""},{"id":"BestGlideSpeedKmh","key":"BestGlideSpeedKmh","def":42,"digits":1,"unit":" km/h"},{"id":"StallSpeedKmh","key":"StallSpeedKmh","def":27,"digits":1,"unit":" km/h"},{"id":"MaxSpeedKmh","key":"MaxSpeedKmh","def":85,"digits":0,"unit":" km/h"},{"id":"MaxRollRateDegS","key":"MaxRollRateDegS","def":30,"digits":0,"unit":" deg/s"},{"id":"InertiaX","key":"Inertia","def":300,"digits":0,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":120,"digits":0,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":350,"digits":0,"unit":" kg m\u00b2","comp":"Z"},{"id":"ZeroLiftAlphaDeg","key":"ZeroLiftAlphaDeg","def":-6,"digits":1,"unit":" deg"},{"id":"StallSharpnessDeg","key":"StallSharpnessDeg","def":1.5,"digits":1,"unit":" deg"},{"id":"PushOutMarginDeg","key":"PushOutMarginDeg","def":3,"digits":1,"unit":" deg"},{"id":"PostStallCL","key":"PostStallCL","def":0.8,"digits":2,"unit":""},{"id":"PostStallCD","key":"PostStallCD","def":1.2,"digits":2,"unit":""},{"id":"WeightShiftMinG","key":"WeightShiftMinG","def":0.5,"digits":2,"unit":" g"},{"id":"PitchStability","key":"PitchStability","def":-1,"digits":2,"unit":""},{"id":"PitchDamping","key":"PitchDamping","def":-40,"digits":0,"unit":""},{"id":"RollDamping","key":"RollDamping","def":-0.5,"digits":2,"unit":""},{"id":"StalledRollDamping","key":"StalledRollDamping","def":0.2,"digits":2,"unit":""},{"id":"MaxWingDropRateDegS","key":"MaxWingDropRateDegS","def":40,"digits":0,"unit":" deg/s"},{"id":"DihedralEffect","key":"DihedralEffect","def":-0.08,"digits":3,"unit":""},{"id":"RollFromYawRate","key":"RollFromYawRate","def":0.1,"digits":3,"unit":""},{"id":"YawStability","key":"YawStability","def":0.05,"digits":3,"unit":""},{"id":"YawDamping","key":"YawDamping","def":-0.1,"digits":3,"unit":""},{"id":"AdverseYaw","key":"AdverseYaw","def":-0.03,"digits":3,"unit":""},{"id":"SideForce","key":"SideForce","def":-0.3,"digits":2,"unit":""},{"id":"DrogueDragAreaM2","key":"DrogueDragAreaM2","def":1,"digits":1,"unit":" m\u00b2"},{"id":"DrogueOpenTime","key":"DrogueOpenTime","def":1,"digits":1,"unit":" s"},{"id":"DrogueCollapseTime","key":"DrogueCollapseTime","def":0.3,"digits":1,"unit":" s"},{"id":"PilotHangDepthM","key":"PilotHangDepthM","def":1.2,"digits":2,"unit":" m"},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"}]}};
+        {"json":"wingsuit","name":"My suit","noun":"suit","storage":"cloudbase.wingsuit","ev":{"list":"getWSlist","load":"loadWSparam","save":"saveWSparam","submit":"WSparam","textures":"getWStextures"},"ue":{"list":"wslist","param":"wsparam","textures":"wstextures"},"fields":[{"id":"MassKg","key":"MassKg","def":85,"digits":0,"unit":" kg"},{"id":"BestGlideRatio","key":"BestGlideRatio","def":3,"digits":1,"unit":""},{"id":"BestGlideSpeedKmh","key":"BestGlideSpeedKmh","def":150,"digits":0,"unit":" km/h"},{"id":"WingAreaM2","key":"WingAreaM2","def":1.6,"digits":2,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":1.9,"digits":2,"unit":" m"},{"id":"MaxRollRateDegS","key":"MaxRollRateDegS","def":90,"digits":0,"unit":" deg/s"},{"id":"PitchRangeDeg","key":"PitchRangeDeg","def":11,"digits":1,"unit":" deg"},{"id":"ReferenceChordM","key":"ReferenceChordM","def":0.9,"digits":2,"unit":" m"},{"id":"InertiaX","key":"Inertia","def":12,"digits":1,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":23,"digits":1,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":30,"digits":1,"unit":" kg m\u00b2","comp":"Z"},{"id":"InflationStartSpeedKmh","key":"InflationStartSpeedKmh","def":50,"digits":0,"unit":" km/h"},{"id":"FullFlightSpeedKmh","key":"FullFlightSpeedKmh","def":100,"digits":0,"unit":" km/h"},{"id":"InflationTime","key":"InflationTime","def":0.8,"digits":1,"unit":" s"},{"id":"BodyCL","key":"BodyCL","def":0.3,"digits":2,"unit":""},{"id":"DragAreaHeadDownM2","key":"DragAreaHeadDownM2","def":0.2,"digits":2,"unit":" m\u00b2"},{"id":"DragAreaFlatM2","key":"DragAreaFlatM2","def":0.5,"digits":2,"unit":" m\u00b2"},{"id":"StallAlphaDeg","key":"StallAlphaDeg","def":22,"digits":1,"unit":" deg"},{"id":"StallSharpnessDeg","key":"StallSharpnessDeg","def":2,"digits":1,"unit":" deg"},{"id":"PostStallCL","key":"PostStallCL","def":0.8,"digits":2,"unit":""},{"id":"PostStallCD","key":"PostStallCD","def":1,"digits":2,"unit":""},{"id":"PitchStability","key":"PitchStability","def":-0.8,"digits":2,"unit":""},{"id":"PitchDamping","key":"PitchDamping","def":-8,"digits":1,"unit":""},{"id":"RollDamping","key":"RollDamping","def":-0.4,"digits":2,"unit":""},{"id":"DihedralEffect","key":"DihedralEffect","def":-0.05,"digits":3,"unit":""},{"id":"YawStability","key":"YawStability","def":0.1,"digits":3,"unit":""},{"id":"YawDamping","key":"YawDamping","def":-0.15,"digits":3,"unit":""},{"id":"SideForce","key":"SideForce","def":-0.3,"digits":2,"unit":""},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"}]},"sp":
+        {"json":"sailplane","name":"My glider","noun":"glider","storage":"cloudbase.sailplane","ev":{"list":"getSPlist","load":"loadSPparam","save":"saveSPparam","submit":"SPparam","textures":"getSPtextures"},"ue":{"list":"splist","param":"spparam","textures":"sptextures"},"fields":[{"id":"MassKg","key":"MassKg","def":400,"digits":0,"unit":" kg"},{"id":"WingAreaM2","key":"WingAreaM2","def":10.5,"digits":1,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":15,"digits":1,"unit":" m"},{"id":"TrimAuthority","key":"TrimAuthority","def":0.3,"digits":2,"unit":""},{"id":"PhugoidDamping","key":"PhugoidDamping","def":0.5,"digits":2,"unit":""},{"id":"MaxStaticThrustN","key":"MaxStaticThrustN","def":0,"digits":0,"unit":" N"},{"id":"bRetractableEngine","key":"bRetractableEngine","bool":true,"def":false},{"id":"MeanChordM","key":"MeanChordM","def":0.7,"digits":2,"unit":" m"},{"id":"OswaldEfficiency","key":"OswaldEfficiency","def":0.9,"digits":2,"unit":""},{"id":"InertiaX","key":"Inertia","def":1800,"digits":0,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":700,"digits":0,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":2500,"digits":0,"unit":" kg m\u00b2","comp":"Z"},{"id":"CL0","key":"CL0","def":0.3,"digits":2,"unit":""},{"id":"CLAlpha","key":"CLAlpha","def":5.7,"digits":2,"unit":" /rad"},{"id":"CLMax","key":"CLMax","def":1.4,"digits":2,"unit":""},{"id":"CLMin","key":"CLMin","def":-0.8,"digits":2,"unit":""},{"id":"StallSharpness","key":"StallSharpness","def":0.03,"digits":3,"unit":" rad"},{"id":"CD0","key":"CD0","def":0.01,"digits":4,"unit":""},{"id":"CDBeta","key":"CDBeta","def":0.3,"digits":2,"unit":""},{"id":"CYBeta","key":"CYBeta","def":-0.4,"digits":2,"unit":""},{"id":"CYRudder","key":"CYRudder","def":-0.1,"digits":3,"unit":""},{"id":"CDAirbrake","key":"CDAirbrake","def":0.04,"digits":3,"unit":""},{"id":"AirbrakeLiftLoss","key":"AirbrakeLiftLoss","def":0.1,"digits":2,"unit":""},{"id":"CmAirbrake","key":"CmAirbrake","def":0,"digits":3,"unit":""},{"id":"ZeroThrustSpeedKmh","key":"ZeroThrustSpeedKmh","def":220,"digits":0,"unit":" km/h"},{"id":"ThrustLineHeightM","key":"ThrustLineHeightM","def":0,"digits":2,"unit":" m"},{"id":"CDEngineDeployed","key":"CDEngineDeployed","def":0.012,"digits":3,"unit":""},{"id":"Cm0","key":"Cm0","def":0.117,"digits":3,"unit":""},{"id":"CmAlpha","key":"CmAlpha","def":-2,"digits":2,"unit":""},{"id":"CmQ","key":"CmQ","def":-35,"digits":0,"unit":""},{"id":"CmElevator","key":"CmElevator","def":0.34,"digits":2,"unit":""},{"id":"PhugoidTimeConstant","key":"PhugoidTimeConstant","def":15,"digits":0,"unit":" s"},{"id":"ClBeta","key":"ClBeta","def":-0.12,"digits":3,"unit":""},{"id":"ClP","key":"ClP","def":-0.6,"digits":2,"unit":""},{"id":"ClPStalled","key":"ClPStalled","def":0.2,"digits":2,"unit":""},{"id":"ClR","key":"ClR","def":0.06,"digits":3,"unit":""},{"id":"ClAileron","key":"ClAileron","def":0.06,"digits":3,"unit":""},{"id":"CnBeta","key":"CnBeta","def":0.09,"digits":3,"unit":""},{"id":"CnR","key":"CnR","def":-0.1,"digits":3,"unit":""},{"id":"CnP","key":"CnP","def":-0.03,"digits":3,"unit":""},{"id":"CnAileron","key":"CnAileron","def":-0.008,"digits":3,"unit":""},{"id":"CnRudder","key":"CnRudder","def":0.025,"digits":3,"unit":""},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"},{"id":"MainWheelPositionMX","key":"MainWheelPositionM","def":0.1,"digits":2,"unit":" m","comp":"X"},{"id":"MainWheelPositionMZ","key":"MainWheelPositionM","def":-0.65,"digits":2,"unit":" m","comp":"Z"},{"id":"TailWheelPositionMX","key":"TailWheelPositionM","def":-4.6,"digits":1,"unit":" m","comp":"X"},{"id":"TailWheelPositionMZ","key":"TailWheelPositionM","def":-0.35,"digits":2,"unit":" m","comp":"Z"},{"id":"NoseSkidPositionMX","key":"NoseSkidPositionM","def":1.6,"digits":1,"unit":" m","comp":"X"},{"id":"NoseSkidPositionMZ","key":"NoseSkidPositionM","def":-0.5,"digits":2,"unit":" m","comp":"Z"},{"id":"WingTipHeightM","key":"WingTipHeightM","def":0.2,"digits":2,"unit":" m"},{"id":"MainWheelStiffness","key":"MainWheelStiffness","def":90000,"digits":0,"unit":" N/m"},{"id":"TailWheelStiffness","key":"TailWheelStiffness","def":30000,"digits":0,"unit":" N/m"},{"id":"SkidStiffness","key":"SkidStiffness","def":20000,"digits":0,"unit":" N/m"},{"id":"GearDampingRatio","key":"GearDampingRatio","def":0.6,"digits":2,"unit":""},{"id":"RollingFriction","key":"RollingFriction","def":0.05,"digits":3,"unit":""},{"id":"WheelSideFriction","key":"WheelSideFriction","def":0.8,"digits":2,"unit":""},{"id":"WheelBrakeFriction","key":"WheelBrakeFriction","def":0.25,"digits":2,"unit":""},{"id":"SkidFriction","key":"SkidFriction","def":0.5,"digits":2,"unit":""},{"id":"bAirbrakesBrakeWheel","key":"bAirbrakesBrakeWheel","bool":true,"def":true}]},"hg":
+        {"json":"hangglider","name":"My hang glider","noun":"glider","storage":"cloudbase.hangglider","ev":{"list":"getHGlist","load":"loadHGparam","save":"saveHGparam","submit":"HGparam","textures":"getHGtextures"},"ue":{"list":"hglist","param":"hgparam","textures":"hgtextures"},"fields":[{"id":"PilotWeightKg","key":"PilotWeightKg","def":80,"digits":0,"unit":" kg"},{"id":"GliderMassKg","key":"GliderMassKg","def":30,"digits":0,"unit":" kg"},{"id":"WingAreaM2","key":"WingAreaM2","def":14,"digits":1,"unit":" m\u00b2"},{"id":"WingSpanM","key":"WingSpanM","def":10,"digits":1,"unit":" m"},{"id":"TrimSpeedKmh","key":"TrimSpeedKmh","def":37,"digits":1,"unit":" km/h"},{"id":"BestGlideRatio","key":"BestGlideRatio","def":13,"digits":1,"unit":""},{"id":"BestGlideSpeedKmh","key":"BestGlideSpeedKmh","def":42,"digits":1,"unit":" km/h"},{"id":"StallSpeedKmh","key":"StallSpeedKmh","def":27,"digits":1,"unit":" km/h"},{"id":"MaxSpeedKmh","key":"MaxSpeedKmh","def":85,"digits":0,"unit":" km/h"},{"id":"MaxRollRateDegS","key":"MaxRollRateDegS","def":30,"digits":0,"unit":" deg/s"},{"id":"InertiaX","key":"Inertia","def":300,"digits":0,"unit":" kg m\u00b2","comp":"X"},{"id":"InertiaY","key":"Inertia","def":120,"digits":0,"unit":" kg m\u00b2","comp":"Y"},{"id":"InertiaZ","key":"Inertia","def":350,"digits":0,"unit":" kg m\u00b2","comp":"Z"},{"id":"ZeroLiftAlphaDeg","key":"ZeroLiftAlphaDeg","def":-6,"digits":1,"unit":" deg"},{"id":"StallSharpnessDeg","key":"StallSharpnessDeg","def":1.5,"digits":1,"unit":" deg"},{"id":"PushOutMarginDeg","key":"PushOutMarginDeg","def":3,"digits":1,"unit":" deg"},{"id":"PostStallCL","key":"PostStallCL","def":0.8,"digits":2,"unit":""},{"id":"PostStallCD","key":"PostStallCD","def":1.2,"digits":2,"unit":""},{"id":"WeightShiftMinG","key":"WeightShiftMinG","def":0.5,"digits":2,"unit":" g"},{"id":"PitchStability","key":"PitchStability","def":-1,"digits":2,"unit":""},{"id":"PitchDamping","key":"PitchDamping","def":-40,"digits":0,"unit":""},{"id":"RollDamping","key":"RollDamping","def":-0.5,"digits":2,"unit":""},{"id":"StalledRollDamping","key":"StalledRollDamping","def":0.2,"digits":2,"unit":""},{"id":"MaxWingDropRateDegS","key":"MaxWingDropRateDegS","def":40,"digits":0,"unit":" deg/s"},{"id":"DihedralEffect","key":"DihedralEffect","def":-0.08,"digits":3,"unit":""},{"id":"RollFromYawRate","key":"RollFromYawRate","def":0.1,"digits":3,"unit":""},{"id":"YawStability","key":"YawStability","def":0.05,"digits":3,"unit":""},{"id":"YawDamping","key":"YawDamping","def":-0.1,"digits":3,"unit":""},{"id":"AdverseYaw","key":"AdverseYaw","def":-0.03,"digits":3,"unit":""},{"id":"SideForce","key":"SideForce","def":-0.3,"digits":2,"unit":""},{"id":"DrogueDragAreaM2","key":"DrogueDragAreaM2","def":1,"digits":1,"unit":" m\u00b2"},{"id":"DrogueOpenTime","key":"DrogueOpenTime","def":1,"digits":1,"unit":" s"},{"id":"DrogueCollapseTime","key":"DrogueCollapseTime","def":0.3,"digits":1,"unit":" s"},{"id":"PilotHangDepthM","key":"PilotHangDepthM","def":1.2,"digits":2,"unit":" m"},{"id":"WorldOriginAltitudeM","key":"WorldOriginAltitudeM","def":0,"digits":0,"unit":" m"}]}};
     var acSavedNames = { ws: [], sp: [], hg: [] };
+    var acTextureNames = { ws: [], sp: [], hg: [] };
 
     function acEl(t, id) {
         return document.getElementById(t + "_" + id);
     }
 
     function acGetParams(t) {
-        const p = { Name: acEl(t, "Name").value.trim() };
+        const p = { Name: acEl(t, "Name").value.trim(), TextureName: acEl(t, "Texture").value };
         for (const f of AC[t].fields) {
             const e = acEl(t, f.id);
             const v = f.bool ? e.checked : parseFloat(e.value);
@@ -2717,6 +2834,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     function acSetParams(t, p) {
         p = p || {};
         acEl(t, "Name").value = (typeof p.Name === "string") ? p.Name : AC[t].name;
+        texFill(acEl(t, "Texture"), acTextureNames[t], (typeof p.TextureName === "string") ? p.TextureName : "");
         for (const f of AC[t].fields) {
             let v = f.comp ? (p[f.key] ? p[f.key][f.comp] : undefined) : p[f.key];
             if (typeof v !== (f.bool ? "boolean" : "number")) {
@@ -2766,6 +2884,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         panel.style.display = open ? "block" : "none";
         if (open) {
             ue4(AC[t].ev.list, {}); // Unreal answers with ue.interface[AC[t].ue.list]
+            ue4(AC[t].ev.textures, {}); // Unreal answers with ue.interface[AC[t].ue.textures]
             if (window.pgPendingError) {
                 acEl(t, "Status").innerText = window.pgPendingError;
             }
@@ -2834,6 +2953,10 @@ Add a short discription of the weather conditions - will be shown in pre flight 
                 acSavedNames[t] = (x && x["wings"]) ? x["wings"].slice() : [];
                 acPopulateList(t, acSavedNames[t], acEl(t, "Saved").value);
             };
+            ue.interface[AC[t].ue.textures] = function (data) {
+                acTextureNames[t] = texParseList(data);
+                texFill(acEl(t, "Texture"), acTextureNames[t], acEl(t, "Texture").value);
+            };
             ue.interface[AC[t].ue.param] = function (data) {
                 const p = pgParseUe(data);
                 acSetParams(t, p);
@@ -2855,7 +2978,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     const SETTINGS_DEFAULTS = {
         "valleywind": false, "wind": true, "windcount": 200, "buildings": true, "instmesh": true,
         "instmeshcollision": true, "labelsPeaks": true, "labelsPlayers": true, "tracksPlayers": false,
-        "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": 1, "graphics": "medium",
+        "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": true, "graphics": "medium",
+        "ranking": true, "taskcylinder": true,
         "volumeVario": 1, "volumeWind": 1, "volumeMusic": 1,
         "server": "https://cloudbase.lab.lbi-netmed.com/",
         "commandslow": ["sg.ShadowQuality 0", "sg.AntiAliasingQuality 0", "r.MaterialQualityLevel 0", "grass.Enable 0"],
@@ -2873,10 +2997,12 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ["windcount", "int"],
         ["nigaraClouds", "bool"],
         ["clouddist", "int"],
-        ["vcloud", "float"],
+        ["vcloud", "bool"],
         ["labelsPeaks", "bool"],
         ["labelsPlayers", "bool"],
         ["tracksPlayers", "bool"],
+        ["ranking", "bool"],
+        ["taskcylinder", "bool"],
         ["server", "text"],
         ["graphics", "select"],
         ["commandslow", "commands"],
@@ -3118,6 +3244,9 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         document.getElementById("cltr").value = data["cloudtresh"];
         document.getElementById("turb").value = data["turbulence"];
         document.getElementById("tdiam").value = data["tdiam"];
+        // older tasks have no cloudbase / cloudtops: keep the defaults
+        document.getElementById("cloudbase").value = data["cloudbase"] !== undefined ? data["cloudbase"] : 2500;
+        document.getElementById("cloudtops").value = data["cloudtops"] !== undefined ? data["cloudtops"] : 4000;
         takeoff.setLatLng({ "lat": data["tofflat"], "lng": data["tofflon"] });
         map.setView(new L.LatLng(data["tofflat"], data["tofflon"]), 12);
         populateTracklist(data["tracks"]);

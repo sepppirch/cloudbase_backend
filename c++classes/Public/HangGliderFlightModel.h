@@ -31,6 +31,9 @@ struct FHangGliderParams
 {
 	GENERATED_BODY()
 
+	/** Texture (skin) of the aircraft, chosen in the task designer's TEXTURE dropdown. Empty = default texture. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance") FString TextureName;
+
 		// --- Performance (calibrated to hit these) ---
 		/** Hands-off speed */
 		UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Performance") float TrimSpeedKmh = 37.f;
@@ -109,6 +112,9 @@ struct FHangGliderState
 	/** World origin (rebasing) that Location is relative to; maintained by StepHangGlider */
 	UPROPERTY() FIntVector WorldOrigin = FIntVector::ZeroValue;
 	UPROPERTY() bool bWorldOriginSet = false;
+	/** Turbulence gusts (see FlightModelTurbulence.h): velocity (world, m/s) and air rotation (body, rad/s) */
+	UPROPERTY() FVector GustVelocity = FVector::ZeroVector;
+	UPROPERTY() FVector GustRates = FVector::ZeroVector;
 };
 
 USTRUCT(BlueprintType)
@@ -118,6 +124,8 @@ struct FHangGliderTelemetry
 
 		UPROPERTY(BlueprintReadOnly, Category = "HangGlider") float IndicatedAirspeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "HangGlider") float TrueAirspeedKmh = 0.f;
+	/** Current gust speed (m/s) from Turbulence, e.g. for camera shake or wind sound */
+	UPROPERTY(BlueprintReadOnly, Category = "HangGlider") float GustMs = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "HangGlider") float VarioMs = 0.f;
 	/** Ground glide ratio (0 when climbing) */
 	UPROPERTY(BlueprintReadOnly, Category = "HangGlider") float GlideRatio = 0.f;
@@ -144,10 +152,11 @@ public:
 	 * @param DeltaTime       Real frame time (s).
 	 * @param TimeMultiplier  1 = real time, 2/4/8 = accelerated, 0 = paused.
 	 * @param WindVelocity    World wind in cm/s (not scaled by the multiplier). Thermals / ridge lift go in Z.
+	 * @param Turbulence      0..1 gust strength (e.g. rotor score from the WindTurbulence textures); 0 = calm.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "HangGlider", meta = (WorldContext = "WorldContextObject"))
 		static void StepHangGlider(const UObject* WorldContextObject, const FHangGliderParams& Params, const FHangGliderInputs& Inputs,
-			UPARAM(ref) FHangGliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity,
+			UPARAM(ref) FHangGliderState& State, float DeltaTime, float TimeMultiplier, FVector WindVelocity, float Turbulence,
 			FHangGliderTelemetry& Telemetry);
 
 	/** Creates a state flying straight ahead at trim speed. */
