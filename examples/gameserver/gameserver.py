@@ -1060,6 +1060,32 @@ async def set_tasklist_handler(message: WebSocketMessage) -> None:
         logger.exception("Error handling GAMESERVER_CLIENT_SETNAME", error=str(e))
 '''
 
+### RANKING
+UNFINISHED_RTIME = 9999999  # the game sends this as race time if the task was not finished
+MAX_TASK_TRACKS = 10  # full tracks sent with a task (100-300 KB each); the ranking lists everyone
+
+
+def rank_tracks(taskname: str) -> list[dict]:
+    """Best finished run of each player for a task, fastest first. Uses only the file names
+    (<task>_<player>_<client id>_<race time>.json, see gpstrack_handler), as tracks are big."""
+    best: dict[str, dict] = {}
+    for filename in sorted(os.listdir(tracks_path)):
+        stem, ext = os.path.splitext(filename)
+        parts = stem.split("_")
+        if ext != ".json" or len(parts) < 4 or parts[0] not in (taskname, safe_name_part(taskname)):
+            continue
+        try:
+            rtime = float(parts[-1])
+        except ValueError:
+            continue
+        if not 0 < rtime < UNFINISHED_RTIME:
+            continue
+        name = "_".join(parts[1:-2])
+        if name not in best or rtime < best[name]["rtime"]:
+            best[name] = {"name": name, "rtime": rtime, "file": filename}
+    return sorted(best.values(), key=lambda r: r["rtime"])
+
+
 @websocket_handler("get_task", HandlerType.SERVER)
 async def set_task_handler(message: WebSocketMessage) -> None:
     try:
@@ -1075,36 +1101,25 @@ async def set_task_handler(message: WebSocketMessage) -> None:
             thistask = with_freefly_weather(thistask if found else FREEFLY_FALLBACK)
             found = True
         if found:
-            trackfiles = os.listdir(tracks_path)
+            # free fly is not a race: no ranking, no other tracks
+            ranking = [] if message.payload.get("freefly") else rank_tracks(thistask["name"])
 
-            tname = thistask["name"]
-            matchingtracks = []
-            for tr in trackfiles:
-                name = tr.split("_")
-                if name[0] in (tname, safe_name_part(tname)):
-                    with open(tracks_path +'/' + tr, 'r', encoding='utf-8') as f: 
-                        thistr = json.load(f)
-                        matchingtracks.append(thistr)
-                    f.close()
-                    break
+            tracks = []
+            for entry in ranking[:MAX_TASK_TRACKS]:
+                try:
+                    with open(os.path.join(tracks_path, entry["file"]), "r", encoding="utf-8") as f:
+                        t = json.load(f)
+                    entry["name"] = t["name"]
+                except (OSError, ValueError, KeyError):
+                    logger.exception("Skipping unreadable track", file=entry["file"])
+                    continue
+                thisu = getUser(t["name"]) or {}
+                t["tex"] = thisu.get("tex", "1.png")
+                t["flag"] = thisu.get("flag", "https://flagcdn.com/de.svg")
+                tracks.append(t)
 
-            for t in matchingtracks:
-                thisu = getUser(t["name"])
-                tex = ""
-                flag = "https://flagcdn.com/de.svg"
-                if thisu == None:
-                    tex = "1.png"
-                else:
-                    tex = thisu["tex"]
-                    flag = thisu["flag"]
-                t["tex"] = tex
-                t["flag"] = flag
-
-
-            
-            sortedtracks = sorted(matchingtracks, key=lambda k: k.get('rtime', 0), reverse=False)
-
-            thistask["tracks"] = sortedtracks
+            thistask["tracks"] = tracks
+            thistask["ranking"] = [{"name": r["name"], "rtime": r["rtime"]} for r in ranking]
 
             return WebSocketMessage(event_name="TASK", payload=thistask, to=message.from_id)
         else:

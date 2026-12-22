@@ -268,10 +268,9 @@
 
         <h3>SELECT A TASK</h3><br>
         <select id="taskSelect" style="font-size: 20px;"></select><br>
-
-
-        
-
+        <p>After finishing the task, press SAVE to send your track to the ranking</p>
+        <input type="button" value="SAVE" style="height:40px; width:70px; margin:5px;" onclick="saveTrack();" />
+        <span id="saveStatus"></span>
       </div>
 
       <div id="LIVE" class="tabcontent">
@@ -536,6 +535,11 @@
     }
     ue4("login", taskdata["user"])
 
+    function saveTrack() {
+      document.getElementById("saveStatus").textContent = "";
+      ue4("reset", { "quit": "yes" }); // Unreal answers with ue.interface.gpstrack (same event as SAVE in the task creator)
+    }
+
     function quit() {
       ue4("quit", { "quit": "yes" });
     }
@@ -577,20 +581,49 @@
     };
 
     ue.interface.gpstrack = function (data) {
-      //update playerpos variable
-      console.log(data);
-      WSClient.send({
-        event_name: "GAMESERVER_CLIENT_GPSTRACK",
-        to: "server",
-        payload: data,
-      });
-      //populateTasklist(x["tasks"]);
+      const track = typeof data === "string" ? JSON.parse(data) : data;
+      pendingTracks.push(track);
+      sendPendingTracks();
     };
+
+    // Tracks wait here while the connection is down, so a finished run is not lost
+    const pendingTracks = [];
+    function sendPendingTracks() {
+      const status = document.getElementById("saveStatus");
+      if (!pendingTracks.length) {
+        return;
+      }
+      if (!state.ws || state.ws.readyState !== window.WebSocket.OPEN) {
+        status.textContent = "Not connected - the track will be sent when the connection is back";
+        return;
+      }
+      let track;
+      while ((track = pendingTracks.shift())) {
+        WSClient.send({
+          event_name: "GAMESERVER_CLIENT_GPSTRACK",
+          to: "server",
+          payload: track,
+        });
+        status.textContent = track["rtime"] < 9999999 ? "Track sent" : "Track sent - task not finished, so it is not ranked";
+      }
+      if (flymode === "contest") {
+        // the server handles messages in order, so this already includes the new track
+        WSClient.send({
+          event_name: "get_task",
+          to: "server",
+          payload: { "name": document.getElementById("taskSelect").value },
+        });
+      }
+    }
+
     // WebSocket handlers
     const WSClient = {
       connect() {
         state.ws = new window.WebSocket(CONFIG.WS_URL);
-        state.ws.onopen = () => UI.updateStatus("Connected");
+        state.ws.onopen = () => {
+          UI.updateStatus("Connected");
+          sendPendingTracks();
+        };
 
 
         console.log("is connected ");
@@ -602,7 +635,7 @@
           state.markers = {};
           setTimeout(WSClient.connect, 5000);
         };
-        state.ws.onmessage = this.handleMessage;
+        state.ws.onmessage = WSClient.handleMessage; // not "this": setTimeout calls connect without it
       },
 
       handleMessage(event) {
@@ -630,20 +663,15 @@
             document.getElementById("description1").innerHTML = data.payload["description"];
             document.getElementById("wdescription").innerHTML = data.payload["wdescription"];
             takeoff.setLatLng({ "lat": data.payload["tofflat"], "lng": data.payload["tofflon"] });
-            var fruits = ['Apples', 'Oranges', 'Pears', 'Grapes', 'Pineapples', 'Mangos'];
-            var listOfPilots = [];
-
             var list1 = document.getElementById("ranking");
-            count = 1;
-            data.payload["tracks"].forEach(function (element) {
-              listOfPilots.push("<tr><td>" + count + "</td><td>" + element["name"] + "</td><td>" + inttoTimestring(element["rtime"]) + "</td><td></tr>");
-              count++;
-
+            list1.innerHTML = "";
+            data.payload["ranking"].forEach(function (element, index) {
+              const row = list1.insertRow();
+              // textContent, not innerHTML: names are typed by the players
+              for (const text of [index + 1, element["name"], inttoTimestring(element["rtime"])]) {
+                row.insertCell().textContent = text;
+              }
             });
-
-
-
-            list1.innerHTML = listOfPilots.join('');
 
           }
           if (data.event_name === "TASKLIST") {
