@@ -1,3 +1,4 @@
+from functools import lru_cache
 from math import asin, cos, radians, sin, sqrt
 
 from datadivr import BackgroundTasks, app
@@ -1086,6 +1087,29 @@ def rank_tracks(taskname: str) -> list[dict]:
     return sorted(best.values(), key=lambda r: r["rtime"])
 
 
+@lru_cache(maxsize=4096)
+def _read_track_model(path: str, mtime: float) -> str:
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            params = json.load(f).get("parameters")
+    except (OSError, ValueError, AttributeError):
+        logger.exception("Could not read the model of a track", path=path)
+        return ""
+    if isinstance(params, dict):
+        params = params.get("Name")  # whole parameter set instead of just the name
+    return params.strip()[:60] if isinstance(params, str) else ""
+
+
+def track_model(filename: str) -> str:
+    """Name of the aircraft model flown ("parameters" in the track), "" for tracks without it.
+    Tracks are big and don't change, so each file is only read once."""
+    path = os.path.join(tracks_path, filename)
+    try:
+        return _read_track_model(path, os.path.getmtime(path))
+    except OSError:
+        return ""
+
+
 @websocket_handler("get_task", HandlerType.SERVER)
 async def set_task_handler(message: WebSocketMessage) -> None:
     try:
@@ -1119,7 +1143,17 @@ async def set_task_handler(message: WebSocketMessage) -> None:
                 tracks.append(t)
 
             thistask["tracks"] = tracks
-            thistask["ranking"] = [{"name": r["name"], "rtime": r["rtime"]} for r in ranking]
+            # file names hold the sanitised player name, so look the flags up by that
+            flags = {safe_name_part(u.get("name")): u.get("flag", "") for u in load_userdb()["users"]} if ranking else {}
+            thistask["ranking"] = [
+                {
+                    "name": r["name"],
+                    "rtime": r["rtime"],
+                    "flag": flags.get(safe_name_part(r["name"]), ""),
+                    "model": track_model(r["file"]),
+                }
+                for r in ranking
+            ]
 
             return WebSocketMessage(event_name="TASK", payload=thistask, to=message.from_id)
         else:

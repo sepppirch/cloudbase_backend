@@ -190,6 +190,93 @@
       font-family: "arial";
     }
 
+    /* the page itself does not scroll */
+    #rankingBox {
+      max-height: 45vh;
+      overflow-y: auto;
+    }
+
+    #ranking {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 15px;
+    }
+
+    #ranking td {
+      padding: 6px 4px;
+      border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+      white-space: nowrap;
+    }
+
+    #ranking tr:last-child td {
+      border-bottom: none;
+    }
+
+    #ranking .place {
+      width: 26px;
+      text-align: center;
+    }
+
+    #ranking .flag {
+      width: 26px;
+    }
+
+    #ranking .flag img {
+      display: block;
+      width: 22px;
+      border-radius: 2px;
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+    }
+
+    /* long names are cut off instead of pushing the time out of the box */
+    #ranking .pilot {
+      max-width: 0;
+      width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #ranking .model {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 0.8em;
+      font-weight: normal;
+      color: #444;
+    }
+
+    #ranking .time {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #ranking .top1,
+    #ranking .top2,
+    #ranking .top3 {
+      font-weight: bold;
+    }
+
+    #ranking .top1 { background: rgba(255, 215, 0, 0.45); }
+    #ranking .top2 { background: rgba(192, 192, 192, 0.5); }
+    #ranking .top3 { background: rgba(205, 127, 50, 0.35); }
+
+    #ranking .top1 .place,
+    #ranking .top2 .place,
+    #ranking .top3 .place {
+      font-size: 20px;
+    }
+
+    @media (max-width: 900px) {
+      #ranking { font-size: 12px; }
+      #ranking td { padding: 5px 2px; }
+      #ranking .place, #ranking .flag { width: 18px; }
+      #ranking .flag img { width: 16px; }
+      #ranking .top1 .place, #ranking .top2 .place, #ranking .top3 .place { font-size: 14px; }
+    }
+
+    #ranking .me .pilot {
+      color: #0050c8;
+    }
+
     /* Style the tab */
     .tab {
       overflow: hidden;
@@ -268,6 +355,10 @@
 
         <h3>SELECT A TASK</h3><br>
         <select id="taskSelect" style="font-size: 20px;"></select><br>
+        <div id="contestAircraft" style="display: none; margin-top: 15px;">
+          <h3 id="contestAircraftName"></h3><br>
+          <select id="contestPreset" style="font-size: 20px;"></select>
+        </div>
         <p>After finishing the task, press SAVE to send your track to the ranking</p>
         <input type="button" value="SAVE" style="height:40px; width:70px; margin:5px;" onclick="saveTrack();" />
         <span id="saveStatus"></span>
@@ -325,8 +416,8 @@
       <p id="wdescription"></p>
     </div>
 
-    <div class="box" style="background:rgba(255, 255, 255, 0.537);">
-              
+    <div class="box" id="rankingBox" style="display: none; background:rgba(255, 255, 255, 0.537);">
+          <h3>RANKING</h3><br>
           <table id="ranking">
 
           </table>
@@ -444,42 +535,69 @@
       toffsel.appendChild(opt);
     }
 
-    // ---------------- Free fly: aircraft and preset ----------------
+    // ---------------- Aircraft presets (free fly and contest) ----------------
     // Presets come from the server's presets/ folder: {"glider": {"arcus": {parameters}, ...}, ...}
     const PRESET_FOLDER = { Paraglider: "paraglider", Hangglider: "hangglider", Glider: "glider", Wingsuit: "wingsuit" };
     const ffAircraft = document.getElementById("ffAircraft");
     const ffPreset = document.getElementById("ffPreset");
+    const contestPreset = document.getElementById("contestPreset");
     var presets = {};
 
-    function freeflyPresets() {
-      return presets[PRESET_FOLDER[ffAircraft.value]] || {}; // Spectator: none
+    function presetsFor(aircraft) {
+      return presets[PRESET_FOLDER[aircraft]] || {}; // Spectator: none
+    }
+
+    // Keeps the current choice if the new list has it too
+    function fillPresetSelect(select, aircraft, defaultText) {
+      const selected = select.value;
+      const names = Object.keys(presetsFor(aircraft));
+      select.options.length = 0;
+      select.add(new Option(defaultText, ""));
+      for (const name of names) {
+        select.add(new Option(name, name));
+      }
+      select.value = names.indexOf(selected) >= 0 ? selected : "";
     }
 
     function fillPresets() {
-      ffPreset.options.length = 0;
-      ffPreset.add(new Option("-- default --", ""));
-      for (const name of Object.keys(freeflyPresets())) {
-        ffPreset.add(new Option(name, name));
-      }
+      fillPresetSelect(ffPreset, ffAircraft.value, "-- default --");
       ffPreset.style.display = PRESET_FOLDER[ffAircraft.value] ? "" : "none";
     }
 
-    // Same format as a task from the task creator: Unreal picks the struct for "parameters" by "aircraft"
-    function applyFreeflyAircraft(task) {
-      task["aircraft"] = ffAircraft.value;
-      const params = freeflyPresets()[ffPreset.value];
-      if (params) {
-        task["parameters"] = params;
-      } else {
-        delete task["parameters"];
+    // Contest: the task sets the aircraft, the player only chooses a model of it
+    function fillContestPresets() {
+      const aircraft = task["aircraft"];
+      const taskModel = task["parameters"] && task["parameters"]["Name"];
+      fillPresetSelect(contestPreset, aircraft, taskModel ? "-- task default: " + taskModel + " --" : "-- task default --");
+      document.getElementById("contestAircraftName").textContent = "SELECT A " + String(aircraft).toUpperCase();
+      document.getElementById("contestAircraft").style.display = PRESET_FOLDER[aircraft] ? "" : "none";
+    }
+
+    // Copy of the task with the chosen aircraft. Same format as from the task creator: Unreal picks
+    // the struct for "parameters" by "aircraft"
+    function taskToFly() {
+      const result = Object.assign({}, task);
+      if (flymode === "freefly") {
+        result["aircraft"] = ffAircraft.value;
+        delete result["parameters"];
       }
+      const select = { freefly: ffPreset, contest: contestPreset }[flymode];
+      const params = select && presetsFor(result["aircraft"])[select.value];
+      if (params) {
+        result["parameters"] = params; // otherwise a contest task keeps its own
+      }
+      return result;
     }
 
     ffAircraft.addEventListener("change", fillPresets);
     fillPresets();
     fetch("/presets")
       .then(response => response.json())
-      .then(data => { presets = data; fillPresets(); })
+      .then(data => {
+        presets = data;
+        fillPresets();
+        fillContestPresets();
+      })
       .catch(error => console.error("Could not load the aircraft presets:", error));
 
     //console.log(decoded);
@@ -566,12 +684,39 @@
       rot_z: 90,
       alt: 2000,
     };
+    // The browser inside the game has no visible console, so problems are shown in the server output
+    // ("CLIENT_REPORT"). Each text only once, positions come every second.
+    const reported = {};
+    function reportToServer(text, data) {
+      console.log(text, data);
+      if (reported[text] || !state.ws || state.ws.readyState !== window.WebSocket.OPEN) {
+        return;
+      }
+      reported[text] = true;
+      WSClient.send({
+        event_name: "CLIENT_REPORT",
+        to: "server",
+        payload: { "name": taskdata["user"]["name"], "text": text, "data": String(data).slice(0, 500) },
+      });
+    }
+    // also catches calls from Unreal to a function that does not exist here
+    window.addEventListener("error", e => reportToServer("page error: " + e.message, e.filename + ":" + e.lineno));
+
     ue.interface.playerupdate = function (data) {
       //update playerpos variable
-      console.log(data);
-      playerpos = JSON.parse(data);
-      Markers.updatePosition();
-      
+      try {
+        playerpos = typeof data === "string" ? JSON.parse(data) : data;
+      } catch (e) {
+        reportToServer("playerupdate from the game is not valid JSON", data);
+        return;
+      }
+      reportToServer("first playerupdate from the game", JSON.stringify(playerpos));
+      try {
+        Markers.updatePosition();
+      } catch (e) { // a map problem must not stop the position from being sent
+        reportToServer("map update failed: " + e.message, e.stack);
+      }
+
       WSClient.send({
           event_name: "GAMESERVER_CLIENT_UPDATE_STATE",
           to: "others",
@@ -651,6 +796,7 @@
 
             console.log("task received:", data.payload);
             task = data.payload;
+            fillContestPresets();
             Map.deleteCylinders();
             var count = 0;
             for (var x = 0; x < data.payload["cylinder"].length; x++) {
@@ -665,12 +811,39 @@
             takeoff.setLatLng({ "lat": data.payload["tofflat"], "lng": data.payload["tofflon"] });
             var list1 = document.getElementById("ranking");
             list1.innerHTML = "";
+            const medals = ["🥇", "🥈", "🥉"];
+            document.getElementById("rankingBox").style.display = data.payload["ranking"].length ? "" : "none";
             data.payload["ranking"].forEach(function (element, index) {
               const row = list1.insertRow();
-              // textContent, not innerHTML: names are typed by the players
-              for (const text of [index + 1, element["name"], inttoTimestring(element["rtime"])]) {
-                row.insertCell().textContent = text;
+              const cell = (className, text) => {
+                const td = row.insertCell();
+                td.className = className;
+                td.textContent = text; // not innerHTML: names are typed by the players
+                return td;
+              };
+              if (index < medals.length) {
+                row.classList.add("top" + (index + 1));
               }
+              if (element["name"] === taskdata["user"]["name"]) {
+                row.classList.add("me");
+              }
+              cell("place", medals[index] || index + 1);
+              const flagCell = cell("flag", "");
+              if (String(element["flag"]).startsWith("https://flagcdn.com/")) {
+                const img = document.createElement("img");
+                img.src = element["flag"];
+                flagCell.appendChild(img);
+              }
+              const pilotCell = cell("pilot", element["name"]);
+              pilotCell.title = element["name"];
+              if (element["model"]) { // older tracks have no model
+                const model = document.createElement("div");
+                model.className = "model";
+                model.textContent = element["model"];
+                pilotCell.appendChild(model);
+                pilotCell.title += " - " + element["model"];
+              }
+              cell("time", inttoTimestring(element["rtime"]).replace(/^00:/, "")); // no hours: 10:24
             });
 
           }
@@ -736,10 +909,11 @@
       setFly() {
         task["livetracking"] = livetrack;
         if (livetrack){task["tracks"] = [];}
-        if (flymode === "freefly") { applyFreeflyAircraft(task); }
         
-        ue4("fly", task);
-        console.log(task);
+        const flyTask = taskToFly();
+        ue4("fly", flyTask);
+        reportToServer("fly pressed", flymode + ", livetracking " + livetrack);
+        console.log(flyTask);
       },
       setStartPoint() {
         console.log("set start point");
