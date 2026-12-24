@@ -1,3 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>LOGIN</title>
+    <link rel="stylesheet" href="/static/cloudbase.css">
+</head>
+<body>
 <script src="/static/loginHandoff.js"></script>
 <script type="text/javascript">
 
@@ -60,11 +68,15 @@
     }
 
 </script>
+<div class="panel formpage">
+<h1 class="bar yellow">LOGIN</h1>
 <input type="text" id="usr" value="Enter Username">
 
 
 
 <input type="text" id="pwInput" value="Enter Password">
-<input type="button" value="LOGIN" onclick=SendPassword()><h1> Or </h1>  <input type="button" value="CREATE ACCOUNT" onclick=createAccount()>
+<input type="button" value="LOGIN" onclick=SendPassword()><h3>OR</h3>  <input type="button" value="CREATE ACCOUNT" onclick=createAccount()>
 <p id="serverMsg"></p>
-    
+</div>
+</body>
+</html>

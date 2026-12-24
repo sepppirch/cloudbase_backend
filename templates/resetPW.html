@@ -3,20 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <title>Reset Password</title>
-    <style>
-        body { font-family: sans-serif; padding: 20px; }
-        .container { max-width: 300px; display: flex; flex-direction: column; gap: 10px; }
-        button { cursor: pointer; background-color: #007bff; color: white; border: none; padding: 10px; border-radius: 4px; }
-        button:disabled { background-color: #ccc; }
-    </style>
+    <link rel="stylesheet" href="/static/cloudbase.css">
 </head>
 <body>
 
-<div class="container">
-    <h3>Send Password Reset</h3>
+<div class="panel formpage">
+    <h1 class="bar yellow">RESET PASSWORD</h1>
     <input type="name" id="nameInput" placeholder="Enter your username" required>
     <input type="email" id="emailInput" placeholder="Enter your email" required>
-    <button id="sendBtn">Send Email</button>
+    <button id="sendBtn">SEND EMAIL</button>
     <p id="status"></p>
 </div>
 

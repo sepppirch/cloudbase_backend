@@ -1,0 +1,271 @@
+{# Settings panel, copied from the task creator (UI/taskcreator.html): same fields and same messages to
+   Unreal, so change both. Include it after ue4 is defined. Needs a button with id "settingsButton". #}
+<div id="settingssetup" class="acsetup panel">
+    <h1 class="bar yellow">SETTINGS</h1>
+    <div class="pghint" id="set_Status" style="font-weight: bold;"></div>
+    <div class="pgsection">VOLUME</div>
+    <div class="pgrow">
+        <div class="pglabel"><span>VARIO</span><span class="pgvalue" id="set_volumeVarioVal"></span></div>
+        <input type="range" id="set_volumeVario" min="0" max="1" step="0.01" value="1" oninput="settingsVolume('volumeVario')">
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><span>WIND</span><span class="pgvalue" id="set_volumeWindVal"></span></div>
+        <input type="range" id="set_volumeWind" min="0" max="1" step="0.01" value="1" oninput="settingsVolume('volumeWind')">
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><span>MUSIC</span><span class="pgvalue" id="set_volumeMusicVal"></span></div>
+        <input type="range" id="set_volumeMusic" min="0" max="1" step="0.01" value="1" oninput="settingsVolume('volumeMusic')">
+    </div>
+    <div class="pgsection">SCENERY</div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_buildings" onchange="settingsChanged()"> BUILDINGS</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_instmesh" onchange="settingsChanged()"> INSTANCED MESHES</label></div>
+        <div class="pghint">Trees, rocks and other placed meshes</div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_instmeshcollision" onchange="settingsChanged()"> INSTANCED MESH COLLISION</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_traffic" onchange="settingsChanged()"> TRAFFIC</label></div>
+    </div>
+    <div class="pgsection">WIND &amp; CLOUDS</div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_wind" onchange="settingsChanged()"> WIND</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_valleywind" onchange="settingsChanged()"> VALLEY WIND</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><span>WIND COUNT</span></div>
+        <input type="number" id="set_windcount" step="1" style="width: 90%;" oninput="settingsChanged()">
+        <div class="pghint">windcount</div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_nigaraClouds" onchange="settingsChanged()"> NIAGARA CLOUDS</label></div>
+        <div class="pghint">nigaraClouds</div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><span>CLOUD DISTANCE</span></div>
+        <input type="number" id="set_clouddist" step="1" style="width: 90%;" oninput="settingsChanged()">
+        <div class="pghint">clouddist (500000 = default)</div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_vcloud" onchange="settingsChanged()"> VOLUMETRIC CLOUDS</label></div>
+        <div class="pghint">vcloud</div>
+    </div>
+    <div class="pgsection">DISPLAY</div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_labelsPeaks" onchange="settingsChanged()"> PEAK LABELS</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_labelsPlayers" onchange="settingsChanged()"> PLAYER LABELS</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_tracksPlayers" onchange="settingsChanged()"> PLAYER TRACKS</label></div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_ranking" onchange="settingsChanged()"> RANKING</label></div>
+        <div class="pghint">ranking</div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_taskcylinder" onchange="settingsChanged()"> TASK CYLINDER</label></div>
+        <div class="pghint">taskcylinder</div>
+    </div>
+    <div class="pgsection">VR</div>
+    <div class="pgrow">
+        <input type="button" value="START VR" onclick="startVR();" />
+        <span class="pghint" style="display: inline;">press alt + V to exit, alt+R to reorient Headset</span>
+    </div>
+    <div class="pgsection">MULTIPLAYER</div>
+    <div class="pgrow">
+        <div class="pglabel"><span>SERVER</span></div>
+        <input type="text" id="set_server" style="width: 90%;" oninput="settingsChanged()">
+        <div class="pghint">Multiplayer server URL</div>
+    </div>
+    <div class="pgsection">GRAPHICS PRESETS</div>
+    <div class="pgrow">
+        <div class="pglabel"><span>GRAPHICS QUALITY</span></div>
+        <select id="set_graphics" style="width: 90%;" onchange="settingsChanged()"><option value="low">LOW</option><option value="medium">MEDIUM</option><option value="high">HIGH</option><option value="ultra">ULTRA</option></select>
+        <div class="pghint">Which console command list is used</div>
+    </div>
+    <div class="pgrow">
+        <div class="pglabel"><label><input type="checkbox" id="set_showCommands" onchange="settingsToggleCommands(this)"> SHOW CONSOLE COMMANDS</label></div>
+    </div>
+    <div id="set_commandsBox" style="display: none;">
+        <div class="pgrow">
+            <div class="pglabel"><span>LOW</span></div>
+            <textarea id="set_commandslow" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+            <div class="pghint">Console commands, one per line</div>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>MEDIUM</span></div>
+            <textarea id="set_commandsmedium" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>HIGH</span></div>
+            <textarea id="set_commandshigh" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        </div>
+        <div class="pgrow">
+            <div class="pglabel"><span>ULTRA</span></div>
+            <textarea id="set_commandsultra" rows="5" style="width: 95%; font-family: monospace;" oninput="settingsChanged()"></textarea>
+        </div>
+    </div>
+    <br>
+    <input type="button" value="RESET TO DEFAULTS" onclick="settingsReset();" />
+    <input type="button" value="APPLY" onclick="settingsApply();" />
+    <input type="button" value="SAVE" onclick="settingsSave();" />
+</div>
+
+<script>
+// ---------------- Settings ----------------
+// Page -> Unreal: ue4("getSettings", {}) when the panel opens, ue4("applySettings", settings) on APPLY
+//                 (use now, don't store), ue4("saveSettings", settings) on SAVE (store and use)
+// Unreal -> page: ue.interface.settings(settings)  fills the panel (JSON string or object)
+// Command lists are edited one console command per line and sent as arrays of strings.
+const SETTINGS_DEFAULTS = {
+    "valleywind": false, "wind": true, "windcount": 200, "buildings": true, "instmesh": true,
+    "instmeshcollision": true, "labelsPeaks": true, "labelsPlayers": true, "tracksPlayers": false,
+    "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": true, "graphics": "medium",
+    "ranking": true, "taskcylinder": true,
+    "volumeVario": 1, "volumeWind": 1, "volumeMusic": 1,
+    "server": "https://cloudbase.lab.lbi-netmed.com/",
+    "commandslow": ["sg.ShadowQuality 0", "sg.AntiAliasingQuality 0", "r.MaterialQualityLevel 0", "grass.Enable 0"],
+    "commandsmedium": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"],
+    "commandshigh": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"],
+    "commandsultra": ["sg.ShadowQuality 3", "sg.AntiAliasingQuality 3", "r.MaterialQualityLevel 4", "grass.CullDistanceScale 3", "grass.densityScale 5", "r.LandscapeLODDistributionScale 1.5", "stat.FPS"]
+};
+const SETTINGS_FIELDS = [
+    ["buildings", "bool"],
+    ["instmesh", "bool"],
+    ["instmeshcollision", "bool"],
+    ["traffic", "bool"],
+    ["wind", "bool"],
+    ["valleywind", "bool"],
+    ["windcount", "int"],
+    ["nigaraClouds", "bool"],
+    ["clouddist", "int"],
+    ["vcloud", "bool"],
+    ["labelsPeaks", "bool"],
+    ["labelsPlayers", "bool"],
+    ["tracksPlayers", "bool"],
+    ["ranking", "bool"],
+    ["taskcylinder", "bool"],
+    ["server", "text"],
+    ["graphics", "select"],
+    ["commandslow", "commands"],
+    ["commandsmedium", "commands"],
+    ["commandshigh", "commands"],
+    ["commandsultra", "commands"],
+    ["volumeVario", "volume"],
+    ["volumeWind", "volume"],
+    ["volumeMusic", "volume"]
+];
+const SETTINGS_STORAGE_KEY = "cloudbase.settings";
+
+function getSettings() {
+    const s = {};
+    for (const [key, kind] of SETTINGS_FIELDS) {
+        const e = document.getElementById("set_" + key);
+        if (kind === "bool") {
+            s[key] = e.checked;
+        } else if (kind === "volume") {
+            const v = parseFloat(e.value);
+            s[key] = isFinite(v) ? Math.min(1, Math.max(0, v)) : SETTINGS_DEFAULTS[key];
+        } else if (kind === "int" || kind === "float") {
+            const v = kind === "int" ? parseInt(e.value, 10) : parseFloat(e.value);
+            s[key] = isFinite(v) ? v : SETTINGS_DEFAULTS[key]; // empty / invalid field: keep the default
+        } else if (kind === "commands") {
+            s[key] = e.value.split("\n").map(x => x.trim()).filter(x => x.length > 0);
+        } else {
+            s[key] = e.value.trim();
+        }
+    }
+    return s;
+}
+
+function setSettings(s) {
+    s = Object.assign({}, SETTINGS_DEFAULTS, s || {});
+    for (const [key, kind] of SETTINGS_FIELDS) {
+        const e = document.getElementById("set_" + key);
+        const v = s[key];
+        if (kind === "bool") {
+            e.checked = !!v;
+        } else if (kind === "commands") {
+            e.value = Array.isArray(v) ? v.join("\n") : String(v || "");
+        } else if (kind === "select") {
+            e.value = v;
+            if (e.value !== v) {
+                e.value = SETTINGS_DEFAULTS[key]; // unknown option: use the default
+            }
+        } else if (kind === "volume") {
+            const f = parseFloat(v);
+            e.value = isFinite(f) ? Math.min(1, Math.max(0, f)) : SETTINGS_DEFAULTS[key];
+            document.getElementById("set_" + key + "Val").innerText = parseFloat(e.value).toFixed(2);
+        } else {
+            e.value = (v === undefined || v === null) ? "" : v;
+        }
+    }
+}
+
+// Volume sliders act immediately, without APPLY / SAVE:
+// ue4("volumeVario" | "volumeWind" | "volumeMusic", { "volume": 0..1 })
+function settingsVolume(key) {
+    const v = parseFloat(document.getElementById("set_" + key).value);
+    document.getElementById("set_" + key + "Val").innerText = v.toFixed(2);
+    ue4(key, { "volume": v });
+    settingsChanged();
+}
+
+function settingsToggleCommands(checkbox) {
+    document.getElementById("set_commandsBox").style.display = checkbox.checked ? "block" : "none";
+}
+
+function settingsChanged() {
+    document.getElementById("set_Status").innerText = "";
+    try { localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(getSettings())); } catch (e) { }
+}
+
+function settingsReset() {
+    setSettings(null);
+    settingsChanged();
+    document.getElementById("set_Status").innerText = "Defaults restored - press SAVE to apply";
+}
+
+function settingsApply() {
+    ue4("applySettings", getSettings()); // use now, without saving
+    document.getElementById("set_Status").innerText = "Applied (not saved)";
+}
+
+function settingsSave() {
+    ue4("saveSettings", getSettings());
+    document.getElementById("set_Status").innerText = "Saved";
+}
+
+function startVR() {
+    ue4("startvr", {});
+}
+
+function toggleSettings() {
+    const panel = document.getElementById("settingssetup");
+    const open = panel.style.display !== "block";
+    panel.style.display = open ? "block" : "none";
+    document.getElementById("settingsButton").classList.toggle("active", open);
+    if (open) {
+        ue4("getSettings", {}); // Unreal answers with ue.interface.settings
+    }
+}
+
+ue.interface.settings = function (data) {
+    const s = typeof data === "string" ? JSON.parse(data) : data;
+    setSettings(s);
+    settingsChanged();
+};
+
+(function initSettings() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch (e) { }
+    setSettings(saved);
+})();
+</script>

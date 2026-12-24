@@ -551,14 +551,11 @@ async def admin_panel(request: Request, token: str = ""):
     <html>
     <head>
         <title>Admin Panel</title>
-        <style>
-            body {{ font-family: Arial; padding: 20px; }}
-            .task {{ margin-bottom: 10px; }}
-            button {{ margin-left: 10px; }}
-        </style>
+        <link rel="stylesheet" href="/static/cloudbase.css">
     </head>
     <body>
-        <h1>Admin Panel</h1>
+        <div class="panel formpage">
+        <h1 class="bar yellow">ADMIN PANEL</h1>
         <h2>User Data</h2>
 
         <button onclick="downloadUsers()">Download users.json</button>
@@ -583,6 +580,7 @@ async def admin_panel(request: Request, token: str = ""):
         """
 
     page += f"""
+        </div>
     </body>
     <script>
         const TOKEN = {token_js};

@@ -9,6 +9,7 @@
   <meta charset="UTF-8" />
   <title>Game Client</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="/static/cloudbase.css" />
   <style>
     body,
     html {
@@ -22,42 +23,18 @@
       height: 30vh;
       width: 100%;
     }
-/* Container for the buttons */
-    .button-container {
+    .topbar {
       display: flex;
-      justify-content: flex-end; /* Pushes content to the right */
-      align-items: center;      /* Centers buttons vertically in the box */
-      padding-right: 10px;      /* Optional: spacing from the edge */
+      flex-wrap: wrap;
+      margin: 8px 8px 0 8px;
     }
 
-    /* Ensure the tab wrapper inside also behaves */
-    .button-container .tab {
-      display: flex;
-      gap: 5px;               /* Adds a clean 10px gap between buttons */
-    }
-
-    /* Optional: Clean up the buttons so they don't have default float left */
-    .button-container .tab button {
-      float: none; 
-      margin: 0;
-    }
-    .controls {
-      position: absolute;
-      top: 20px;
-      right: 20px;
-      z-index: 1000;
-
-      background: rgba(255, 255, 255, 0.7);
-      padding: 10px;
-      border-radius: 4px;
-      font-family: Arial, sans-serif;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-      min-width: 200px;
+    .topbar .spacer {
+      flex: 1;
     }
 
     #nameInput {
-      padding: 5px;
-      margin-right: 10px;
+      font-size: 20px;
     }
 
     #status {
@@ -66,11 +43,11 @@
     }
 
     #status.connected {
-      color: #2ecc71;
+      color: #147a3c;
     }
 
     #status.disconnected {
-      color: #e74c3c;
+      color: #c0281a;
     }
 
     .arrow-marker {
@@ -118,76 +95,25 @@
     }
 
 
-    h3 {
-      text-align: center;
-      font-family: "arial";
-      font-weight: lighter;
-      font-size: 16px;
-      border: 0px;
-      width: 100%;
-      margin: 0px;
-      padding: 0px;
-      user-select: none;
-    }
-
-
-
-    h4 {
-      text-align: center;
-      font-family: "arial";
-      font-weight: lighter;
-      font-size: 10px;
-      border: 0px;
-      width: 100%;
-      margin: 0px;
-      padding: 0px;
-      user-select: none;
-    }
-
-    h1 {
-      text-align: center;
-      font-family: "arial";
-      font-weight: lighter;
-      font-size: 20px;
-      border: 0px;
-      width: 100%;
-      margin: 0px;
-      padding: 0px;
-      user-select: none;
-
-      background: #0099ff00;
-    }
-
     .column {
       float: left;
-      background: #a4dbff00;
-      width: 20%;
-
-
+      box-sizing: border-box;
       position: relative;
       z-index: 1000;
+      max-height: calc(100vh - 60px); /* below the buttons */
+      overflow-y: auto;
+      overflow-x: hidden;
     }
 
-
-    /* Clear floats after the columns */
-    .row {
-      position: absolute;
-
-    }
-
-    .row:after {
-
-      content: "";
-      display: table;
-      clear: both;
-    }
+    .taskcolumn { width: 46%; }
+    .infocolumn { width: 28%; }
 
     .box {
-      background-color: #a6ceea8f;
-      border-radius: 4px;
-      padding: 10px;
       margin: 10px;
-      font-family: "arial";
+    }
+
+    .infocolumn .box {
+      margin-left: 0;
     }
 
     /* the page itself does not scroll */
@@ -277,41 +203,15 @@
       color: #0050c8;
     }
 
-    /* Style the tab */
-    .tab {
-      overflow: hidden;
-
-    }
-
-    /* Style the buttons that are used to open the tab content */
-    .tab button {
-      background-color: inherit;
-      float: left;
-      border: 1;
-      outline: none;
-      cursor: pointer;
-      padding: 5px 5px;
-      transition: 0.3s;
-      margin: 0px;
-
-    }
-
-    /* Change background color of buttons on hover */
-    .tab button:hover {
-      background-color: #ddd;
-    }
-
-    /* Create an active/current tablink class */
-    .tab button.active {
-      background-color: #ccc;
-    }
-
-    /* Style the tab content */
     .tabcontent {
       display: none;
-      padding: 6px 12px;
-      border: 1px solid #ccc;
-      border-top: none;
+    }
+
+    @media (max-width: 1100px) {
+      button, input, select { font-size: 18px; }
+      .bar { font-size: 18px; }
+      .taskcolumn { width: 60%; }
+      .infocolumn { width: 40%; }
     }
   </style>
 </head>
@@ -321,46 +221,48 @@
 
 
 
-  <div class="column"  style ="width: 75%;">
-    <!--<div class="box" style="background:rgba(255, 255, 255, 0.537);">-->
-      <!-- Tab links -->
-      <div class="tab">
-        <button id="freefly" class="tablinks" onclick="openTab(event, 'FREEFLY'); setState('freefly')">FREE FLY</button>
-        <button id="contest" class="tablinks" onclick="openTab(event, 'CONTEST'); setState('contest')">CONTEST</button>
-        <button id="live" class="tablinks" onclick="openTab(event, 'LIVE'); setState('live')">LIVE RACE</button>
-      </div>
-    
+  <div class="topbar">
+    <button id="freefly" class="tablinks" onclick="openTab(event, 'FREEFLY'); setState('freefly')">FREE FLY</button>
+    <button id="contest" class="tablinks" onclick="openTab(event, 'CONTEST'); setState('contest')">CONTEST</button>
+    <button id="live" class="tablinks" onclick="openTab(event, 'LIVE'); setState('live')">LIVE RACE</button>
+    <span class="spacer"></span>
+    <button id="setFly">FLY!</button>
+    <button id="settingsButton" onclick="toggleSettings()">SETTINGS</button>
+    <button id="quit" onclick="quit()">EXIT</button>
+  </div>
 
-    <div class="box" style="background:rgba(255, 255, 255, 0.537);">
+  <!-- the right side stays free, so the game is visible -->
+  <div class="column taskcolumn">
+    <div class="box panel">
       
       <div id="FREEFLY" class="tabcontent">
-        <h3>SELECT TAKEOFF</h3><br>
-        <select id=pgtakeoff style="font-size: 20px;"></select><br>
+        <h3>SELECT TAKEOFF</h3>
+        <select id=pgtakeoff></select><br>
         <p>or Set Takeoff on map and click SET START</p>
             
-        <button id="setStart" type="button" style="height:40px; width:70px; margin:5px;">SET<br>START</button>
+        <button id="setStart" type="button">SET START</button>
 
-        <h3>AIRCRAFT</h3><br>
-        <select id="ffAircraft" style="font-size: 20px;">
+        <h3>AIRCRAFT</h3>
+        <select id="ffAircraft">
           <option value="Paraglider">Paraglider</option>
           <option value="Hangglider">Hangglider</option>
           <option value="Glider" selected>Glider</option>
           <option value="Wingsuit">Wingsuit</option>
           <option value="Spectator">Spectator</option>
         </select>
-        <select id="ffPreset" style="font-size: 20px;"></select>
+        <select id="ffPreset"></select>
       </div>
 
       <div id="CONTEST" class="tabcontent">
 
-        <h3>SELECT A TASK</h3><br>
-        <select id="taskSelect" style="font-size: 20px;"></select><br>
+        <h3>SELECT A TASK</h3>
+        <select id="taskSelect"></select><br>
         <div id="contestAircraft" style="display: none; margin-top: 15px;">
-          <h3 id="contestAircraftName"></h3><br>
-          <select id="contestPreset" style="font-size: 20px;"></select>
+          <h3 id="contestAircraftName"></h3>
+          <select id="contestPreset"></select>
         </div>
         <p>After finishing the task, press SAVE to send your track to the ranking</p>
-        <input type="button" value="SAVE" style="height:40px; width:70px; margin:5px;" onclick="saveTrack();" />
+        <input type="button" value="SAVE" onclick="saveTrack();" />
         <span id="saveStatus"></span>
       </div>
 
@@ -374,7 +276,7 @@
 
 
 
-    <div class="box" style="background:rgba(255, 255, 255, 0.537);">
+    <div class="box panel">
       
     
       <div style="position:absolute ;    z-index: 1999;"><img id="wind"
@@ -387,19 +289,9 @@
 
 
 
-  <div class="column" style="width: 25%;">
+  <div class="column infocolumn">
     
-    <div class="button-container" style="height:25px; background:rgba(255, 255, 255, 0.537);">
-        <div class="tab">
-          <button id="quit" class="tablinks" onclick="quit()">EXIT</button>
-          <button id="setFly" class="tablinks">FLY!</button>
-        </div>
-    
-    </div>
-    
-    
-
-    <div class="box" style="background:rgba(255, 255, 255, 0.537);">
+    <div class="box panel">
        <img id = "flag" src="https://flagcdn.com/us.svg" style=" height:20px;"></img>
      
      <h0 id="nameInput"></h0>
@@ -408,16 +300,16 @@
       <div class="client-list" id="clientList" style="display: none;"></div>
     </div>
 
-    <div class="box" style="background:rgba(255, 255, 255, 0.537);">
+    <div class="box panel">
       <p id="description1"></p>
     </div>
-    <div class="box" style="background:rgba(255, 255, 255, 0.537);">
-      <h3>WEATHER</h3><br>
+    <div class="box panel">
+      <h1 class="bar blue">WEATHER</h1>
       <p id="wdescription"></p>
     </div>
 
-    <div class="box" id="rankingBox" style="display: none; background:rgba(255, 255, 255, 0.537);">
-          <h3>RANKING</h3><br>
+    <div class="box panel" id="rankingBox" style="display: none;">
+          <h1 class="bar yellow">RANKING</h1>
           <table id="ranking">
 
           </table>
@@ -1333,6 +1225,8 @@
     };
 
   </script>
+
+  {% include 'settings.html' %}
 
   <script>
     // Set the date we're counting down to

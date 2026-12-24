@@ -1,3 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CREATE ACCOUNT</title>
+    <link rel="stylesheet" href="/static/cloudbase.css">
+</head>
+<body>
 <script type="text/javascript">
     function previewFile() {
         const preview = document.querySelector('img');
@@ -85,6 +93,8 @@
     }
 
 </script>
+<div class="panel formpage">
+<h1 class="bar yellow">CREATE ACCOUNT</h1>
 <input type="text" id="usr" placeholder="Enter Username" required>
 <input type="email" id="email" placeholder="Enter Email" required>
 <p>Your password will be sent to this email address.</p>
@@ -219,5 +229,7 @@
 <img height="200" src="/static/images/default_skin.png">
 <p id="serverMsg"></p>
 
-<input type="button" value="login" onclick=login()>
-    
+<input type="button" value="LOGIN" onclick=login()>
+</div>
+</body>
+</html>
