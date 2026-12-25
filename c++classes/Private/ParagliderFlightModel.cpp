@@ -16,6 +16,18 @@ namespace ParagliderFM
 	constexpr float MaxRealDeltaTime = 0.1f;   // hitch protection, applied before the time multiplier
 	constexpr float MaxTimeMultiplier = 16.f;
 
+	constexpr float StallFadeTime = 1.f;   // s, how fast the stall of one side fades in a spin after releasing the brakes
+
+	// Shoot of a wing that was far behind the pilot
+	constexpr float ShootAccelMax = 11.f;  // rad/s^2 at SurgeStrength 1
+	constexpr float ShootTime = 1.f;       // s, how long the energy lasts
+	constexpr float ShootStallCharge = 0.65f; // energy of a wing recovering from a full stall, times SurgeStrength squared
+	constexpr float FrontalDuration = 2.4f; // s, full frontal collapse after an uncaught shoot
+	constexpr float FrontalOpenTime = 0.3f; // s, reopening at the end of it
+	constexpr float FrontalCD = 0.9f;       // drag of the collapsed wing: drags it back above/behind the pilot
+	constexpr float ShootBrakeRate = 8.f;  // 1/s at full brakes
+	constexpr float ShootBrakeDamping = 12.f; // 1/s at full brakes, on forward pitching faster than 0.5 rad/s
+
 	float Rad(float Deg) { return FMath::DegreesToRadians(Deg); }
 
 	float Sigmoid(float X)
@@ -32,7 +44,7 @@ namespace ParagliderFM
 	// ---------------- Wing classes & derived geometry ----------------
 
 	FParagliderClassData MakeClass(float Trim, float Accel, float Stall, float AR, float CD0, float StallSharp,
-		float Collapse, float CmQ, float ClP, float CnR, float Recovery, float BrakeCurve)
+		float Collapse, float CmQ, float ClP, float CnR, float Recovery, float Surge, float BrakeCurve)
 	{
 		FParagliderClassData C;
 		C.TrimSpeedKmh = Trim;
@@ -47,6 +59,7 @@ namespace ParagliderFM
 		C.RollDamping = ClP;
 		C.YawDamping = CnR;
 		C.StallRecovery = Recovery;
+		C.SurgeStrength = Surge;
 		C.BrakeCurve = BrakeCurve;
 		return C;
 	}
@@ -55,11 +68,11 @@ namespace ParagliderFM
 	{
 		switch (Class)
 		{
-			//                                            trim  bar   stall AR    CD0     sharp collapse CmQ    ClP     CnR     recov  brake
-		case EParagliderClass::EN_A: return MakeClass(36.f, 47.f, 21.f, 5.0f, 0.022f, 1.0f, -3.0f, -12.f, -0.25f, -0.12f, 0.5f, 1.5f);
-		case EParagliderClass::EN_C: return MakeClass(38.f, 55.f, 22.f, 6.2f, 0.018f, 0.6f, -1.0f, -8.f, -0.15f, -0.08f, 0.3f, 1.9f);
-		case EParagliderClass::EN_D: return MakeClass(39.f, 60.f, 23.f, 6.9f, 0.015f, 0.5f, -0.5f, -6.f, -0.12f, -0.06f, 0.25f, 2.1f);
-		default:                     return MakeClass(37.f, 51.f, 21.f, 5.5f, 0.021f, 0.8f, -2.0f, -10.f, -0.20f, -0.10f, 0.4f, 1.7f);
+			//                                            trim  bar   stall AR    CD0     sharp collapse CmQ    ClP     CnR     recov surge  brake
+		case EParagliderClass::EN_A: return MakeClass(36.f, 47.f, 21.f, 5.0f, 0.022f, 1.0f, -3.0f, -12.f, -0.25f, -0.12f, 0.9f, 0.6f, 1.5f);
+		case EParagliderClass::EN_C: return MakeClass(38.f, 55.f, 22.f, 6.2f, 0.018f, 0.6f, -1.0f, -8.f, -0.15f, -0.08f, 0.9f, 0.95f, 1.9f);
+		case EParagliderClass::EN_D: return MakeClass(39.f, 60.f, 23.f, 6.9f, 0.015f, 0.5f, -0.5f, -6.f, -0.12f, -0.06f, 0.9f, 1.05f, 2.1f);
+		default:                     return MakeClass(37.f, 51.f, 21.f, 5.5f, 0.021f, 0.8f, -2.0f, -10.f, -0.20f, -0.10f, 0.9f, 0.7f, 1.7f);
 		}
 	}
 
@@ -71,7 +84,7 @@ namespace ParagliderFM
 		float InertiaX, InertiaY, InertiaZ;
 		float LiftSlope, ZeroLiftAlpha, StallAlpha, StallWidth, PostStallCL, PostStallCD;
 		float CollapseAlpha, CollapseWidth, CD0, PilotDragArea, BrakeCD, BrakeCurve, StallMargin;
-		float CmQ, ClP, CnR, CnBeta, StallYawLoss, StallRecovery;
+		float CmQ, ClP, CnR, CnBeta, StallYawLoss, StallRecovery, SurgeStrength;
 		float VTrim, VAccel, VStall;
 	};
 
@@ -120,6 +133,7 @@ namespace ParagliderFM
 		ReadJsonFloat(O, TEXT("RollDamping"),          C.RollDamping,          -2.f,  -0.02f);
 		ReadJsonFloat(O, TEXT("YawDamping"),           C.YawDamping,           -1.f,  -0.01f);
 		ReadJsonFloat(O, TEXT("StallRecovery"),        C.StallRecovery,         0.f,   1.f);
+		ReadJsonFloat(O, TEXT("SurgeStrength"),        C.SurgeStrength,         0.f,   2.f);
 		ReadJsonFloat(O, TEXT("BrakeCurve"),           C.BrakeCurve,            0.1f,  4.f);
 	}
 
@@ -171,6 +185,7 @@ namespace ParagliderFM
 		W.CnBeta = P.YawStability;
 		W.StallYawLoss = P.StallYawLoss;
 		W.StallRecovery = C.StallRecovery;
+		W.SurgeStrength = C.SurgeStrength;
 
 		// Same wing flies faster when loaded more: V ~ sqrt(W/S)
 		const float Scale = FMath::Sqrt((W.Mass / W.Area) / FMath::Max(C.ReferenceWingLoading, 0.5f));
@@ -193,19 +208,31 @@ namespace ParagliderFM
 		return 1.f / (PI * Wing.Oswald * Wing.AspectRatio);
 	}
 
-	struct FCoeffs { float CL = 0.f, CD = 0.f, Stall = 0.f, Collapse = 0.f; };
+	struct FCoeffs { float CL = 0.f, CD = 0.f, Stall = 0.f, Surge = 0.f, Collapse = 0.f; };
 
-	/** Section coefficients of one half-wing. Brake = effective (curved) brake 0..1. */
-	FCoeffs WingCoeffs(const FWing& Wing, float Alpha, float Brake, float CamberCL)
+	/**
+	 * Section coefficients of one half-wing. Brake = effective (curved) brake 0..1.
+	 * StallHold 1 = beyond StallAlpha the wing stalls. 0 = hands up: a high AoA only means that the wing hangs
+	 * behind the pilot, so it stays open, keeps max lift (which then points forward) and surges.
+	 * CollapseShift lowers the collapse angle (rad) while the wing shoots forward: it stays open until PitchedOver.
+	 * PitchedOver 0..1 = full frontal collapse after shooting to the horizon: no lift, only drag.
+	 */
+	FCoeffs WingCoeffs(const FWing& Wing, float Alpha, float Brake, float CamberCL, float StallHold = 1.f, float PitchedOver = 0.f,
+		float CollapseShift = 0.f)
 	{
 		FCoeffs C;
-		const float Linear = Wing.LiftSlope * (Alpha - Wing.ZeroLiftAlpha) + Brake * CamberCL;
+		const float Beyond = Sigmoid((Alpha - Wing.StallAlpha) / Wing.StallWidth);
+		C.Surge = Beyond * (1.f - StallHold);
+		const float Excess = FMath::Clamp(Alpha - Wing.StallAlpha, 0.f, HALF_PI);
+		const float Attached = Wing.LiftSlope * (FMath::Min(Alpha, Wing.StallAlpha) - Wing.ZeroLiftAlpha) * FMath::Cos(Excess);
+		const float Unstalled = Wing.LiftSlope * (Alpha - Wing.ZeroLiftAlpha);
+		const float Linear = FMath::Lerp(Unstalled, Attached, C.Surge) + Brake * CamberCL;
 		// Flow from behind -> canopy deflated, behaves like a parachute
 		const float AlphaPost = FMath::Clamp(Alpha, -HALF_PI, HALF_PI);
 		const float PostCL = Wing.PostStallCL * FMath::Sin(2.f * AlphaPost);
 
-		C.Stall = Sigmoid((Alpha - Wing.StallAlpha) / Wing.StallWidth);
-		C.Collapse = Sigmoid((Wing.CollapseAlpha - Alpha) / Wing.CollapseWidth);
+		C.Stall = Beyond * StallHold;
+		C.Collapse = FMath::Max(Sigmoid((Wing.CollapseAlpha - CollapseShift - Alpha) / Wing.CollapseWidth), PitchedOver);
 		C.CL = FMath::Lerp(Linear, PostCL, C.Stall) * (1.f - 0.9f * C.Collapse);
 
 		const float SinA = FMath::Sin(AlphaPost);
@@ -214,6 +241,9 @@ namespace ParagliderFM
 			+ Wing.BrakeCD * Brake
 			+ C.Stall * Wing.PostStallCD * SinA * SinA
 			+ 0.15f * C.Collapse;
+		C.CL *= 1.f - PitchedOver;
+		C.CD = FMath::Lerp(C.CD, FrontalCD, PitchedOver);
+		C.Stall *= 1.f - PitchedOver;
 		return C;
 	}
 
@@ -239,6 +269,10 @@ namespace ParagliderFM
 		float Incidence[2] = { 0.f, 0.f };
 		float Brake[2] = { 0.f, 0.f };
 		float CamberCL = 0.f;
+		float StallHold[2] = { 1.f, 1.f };
+		float PitchedOver = 0.f;
+		float CollapseShift = 0.f;
+		float ShootAccel = 0.f; // rad/s^2, wing forward
 	};
 
 	struct FAeroResult
@@ -282,7 +316,7 @@ namespace ParagliderFM
 			{
 				Alpha += 2.f * PI;
 			}
-			const FCoeffs C = WingCoeffs(Wing, Alpha, Ctl.Brake[i], Ctl.CamberCL);
+			const FCoeffs C = WingCoeffs(Wing, Alpha, Ctl.Brake[i], Ctl.CamberCL, Ctl.StallHold[i], Ctl.PitchedOver, Ctl.CollapseShift);
 
 			const float QA = 0.5f * Rho * Speed * Speed * HalfArea;
 			const FVector FlowInPlane = (Pn.X * U + Pn.Z * W).GetSafeNormal();
@@ -320,8 +354,94 @@ namespace ParagliderFM
 		const float YawFade = 1.f - 0.5f * StallSum * Wing.StallYawLoss;
 		const float YawM = (Wing.CnBeta * FMath::Sin(Beta) + Wing.CnR * YawRate * Span / (2.f * SpeedT)) * QS * Span * YawFade;
 
-		R.Torque += FVector(-RollM, -PitchM, YawM);
+		R.Torque += FVector(-RollM, -PitchM + Ctl.ShootAccel * Wing.InertiaY, YawM);
 		return R;
+	}
+
+	/**
+	 * Only the brakes can stall the wing: above ~20 % brake it stalls at StallAlpha, with hands up it doesn't.
+	 * A wing that is swinging forward doesn't stall either, so braking stops a shoot instead of stalling the wing.
+	 * Once stalled it stays stalled (also after releasing the brakes) until the AoA is below StallAlpha again.
+	 * If only one side is stalled (spin) its stall also fades, otherwise the spin could go on forever.
+	 */
+	void UpdateStallHold(const FWing& Wing, const FControl& Ctl, const FVector& Omega, const float Alpha[2], float Dt, float Hold[2])
+	{
+		const float NotShooting = 1.f - FMath::Clamp((Omega.Y - 0.3f) / 0.4f, 0.f, 1.f);
+		const float OneSided = FMath::Abs(Hold[0] - Hold[1]);
+		for (int32 i = 0; i < 2; ++i)
+		{
+			const float T = FMath::Clamp((Ctl.Brake[i] - 0.15f) / 0.25f, 0.f, 1.f);
+			const float Target = T * T * (3.f - 2.f * T) * NotShooting;
+			Hold[i] = Alpha[i] > Wing.StallAlpha ? FMath::Max(Hold[i] * FMath::Exp(-Dt * OneSided / StallFadeTime), Target) : Target;
+		}
+	}
+
+	/**
+	 * 0..1: wing pitched forward to the horizon in front of the pilot. Not in steep spirals or wingovers,
+	 * where the wing is at the horizon because of the bank and the lines are loaded.
+	 */
+	float PitchedOver(const FQuat& Rot)
+	{
+		const FVector Fwd = Rot.RotateVector(FVector(1.f, 0.f, 0.f));
+		const FVector Right = Rot.RotateVector(FVector(0.f, 1.f, 0.f));
+		const FVector Up = Rot.RotateVector(FVector(0.f, 0.f, 1.f));
+		const float PastHorizon = Sigmoid((0.15f - Up.Z) / 0.02f); // half at ~81 deg
+		const float NoseDown = FMath::Clamp((-Fwd.Z - 0.3f) / 0.3f, 0.f, 1.f);
+		const float NotBanked = FMath::Clamp((0.7f - FMath::Abs(Right.Z)) / 0.2f, 0.f, 1.f);
+		return PastHorizon * NoseDown * NotBanked;
+	}
+
+	/**
+	 * A shoot that reaches the horizon ends in a full frontal collapse. When the wing reopens it is stalled, so
+	 * it shoots again: the cascade goes on until the pilot catches a shoot with the brakes (or the class damps it).
+	 * Returns how collapsed the wing is, 0..1.
+	 */
+	float UpdateFrontal(const FQuat& Rot, const FVector& Omega, float Dt, float& TimeLeft, float Hold[2])
+	{
+		if (TimeLeft <= 0.f && Omega.Y > 0.f && PitchedOver(Rot) > 0.5f)
+		{
+			TimeLeft = FrontalDuration;
+		}
+		if (TimeLeft <= 0.f)
+		{
+			return 0.f;
+		}
+		TimeLeft = FMath::Max(TimeLeft - Dt, 0.f);
+		Hold[0] = Hold[1] = 1.f;
+		return FMath::Min(TimeLeft / FrontalOpenTime, 1.f);
+	}
+
+	/** Braking a shoot keeps the leading edge open */
+	float CollapseShift(const FControl& Ctl, const FVector& Omega)
+	{
+		const float Brake = FMath::Min(Ctl.Brake[0], Ctl.Brake[1]);
+		return Rad(8.f + 6.f * FMath::Min(2.f * Brake, 1.f)) * FMath::Clamp((Omega.Y - 0.2f) / 0.4f, 0.f, 1.f);
+	}
+
+	/**
+	 * A wing hanging behind the pilot stores energy (Charge 0..1: from 25 deg behind, full at 70 deg) and releases it
+	 * as a forward shoot, the higher the class the harder. Braking bleeds it off, that is how the pilot stops the shoot.
+	 * Recovering from a full stall with the brakes released charges it too, times SurgeStrength squared: A and B
+	 * stay in front of the pilot by themselves, C and D collapse unless the pilot catches the shoot.
+	 * Returns the forward pitch acceleration (rad/s^2).
+	 */
+	float UpdateShoot(const FWing& Wing, const FControl& Ctl, const FQuat& Rot, const FVector& Omega,
+		const float Hold[2], float Dt, float& Charge)
+	{
+		const float FwdZ = Rot.RotateVector(FVector(1.f, 0.f, 0.f)).Z;
+		const float UpZ = Rot.RotateVector(FVector(0.f, 0.f, 1.f)).Z;
+		const float Behind = FwdZ > 0.f ? FMath::Atan2(FwdZ, UpZ) : 0.f;
+		const float Brake = 0.5f * (Ctl.Brake[0] + Ctl.Brake[1]);
+		const float StallHold = FMath::Max(Hold[0], Hold[1]);
+		const float FullStall = FMath::Min(Hold[0], Hold[1]); // not in spins
+		const float Open = (1.f - StallHold) * (1.f - Ctl.PitchedOver);
+
+		Charge *= FMath::Exp(-Dt * (1.f / ShootTime + ShootBrakeRate * Brake + 10.f * Ctl.PitchedOver));
+		Charge = FMath::Max(Charge, Open * FMath::Clamp((Behind - Rad(25.f)) / Rad(45.f), 0.f, 1.f));
+		Charge = FMath::Max(Charge, FullStall * FMath::Max(1.f - 2.f * Brake, 0.f) * FMath::Square(Wing.SurgeStrength) * ShootStallCharge);
+		return Charge * Open * FMath::Max(1.f - 2.f * Brake, 0.f) * Wing.SurgeStrength * ShootAccelMax
+			- (1.f - StallHold) * Brake * ShootBrakeDamping * FMath::Max(Omega.Y - 0.5f, 0.f)
+			- 4.f * Ctl.PitchedOver * FMath::Max(Omega.Y, 0.f); // collapsing takes the energy out, no endless tumbling
 	}
 
 	// ---------------- Calibration ----------------
@@ -523,7 +643,10 @@ void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, c
 	Sm.BrakeRight = FMath::Lerp(Sm.BrakeRight, FMath::Clamp(Inputs.BrakeRight, 0.f, 1.f), Blend);
 	Sm.SpeedBar = FMath::Lerp(Sm.SpeedBar, FMath::Clamp(Inputs.SpeedBar, 0.f, 1.f), Blend);
 
-	const FControl Ctl = MakeControl(Wing, State.Calibration, Sm);
+	FControl Ctl = MakeControl(Wing, State.Calibration, Sm);
+	float StallHold[2] = { State.StallHoldLeft, State.StallHoldRight };
+	float ShootCharge = State.ShootCharge;
+	float FrontalTime = State.FrontalTime;
 
 	// Fixed ~120 Hz physics regardless of frame rate and time multiplier
 	const int32 Steps = FMath::Max(1, FMath::CeilToInt(SimDeltaTime / MaxSubstep));
@@ -543,7 +666,13 @@ void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, c
 		const float AltitudeM = FlightModelOrigin::AbsoluteHeightM(State.Location, State.WorldOrigin) + Params.WorldOriginAltitudeM;
 		FlightModelTurbulence::Step(Turbulence, (VelMs - WindMs - Gust).Size(), H, Wing.FlatSpan, Gust, GustRates);
 		const FVector AirVelBody = Rot.UnrotateVector(VelMs - WindMs - Gust);
+		Ctl.PitchedOver = UpdateFrontal(Rot, Omega - GustRates, H, FrontalTime, StallHold);
+		Ctl.StallHold[0] = StallHold[0];
+		Ctl.StallHold[1] = StallHold[1];
+		Ctl.CollapseShift = CollapseShift(Ctl, Omega - GustRates);
+		Ctl.ShootAccel = UpdateShoot(Wing, Ctl, Rot, Omega - GustRates, StallHold, H, ShootCharge);
 		Aero = ComputeAero(Wing, Ctl, AirDensity(AltitudeM), AirVelBody, Omega - GustRates);
+		UpdateStallHold(Wing, Ctl, Omega - GustRates, Aero.Alpha, H, StallHold);
 
 		const FVector AccelWorld = Rot.RotateVector(Aero.Force) / Wing.Mass + FVector(0.f, 0.f, -Gravity);
 		VelMs += AccelWorld * H;
@@ -565,6 +694,10 @@ void UParagliderFlightModel::StepParaglider(const UObject* WorldContextObject, c
 	State.AngularVelocity = Omega;
 	State.GustVelocity = Gust;
 	State.GustRates = GustRates;
+	State.StallHoldLeft = StallHold[0];
+	State.StallHoldRight = StallHold[1];
+	State.ShootCharge = ShootCharge;
+	State.FrontalTime = FrontalTime;
 	State.Rotation = Rot;
 
 	// --- Telemetry (per simulated second) ---

@@ -955,7 +955,12 @@
             <div class="pgrow">
                 <div class="pglabel"><span>STALL RECOVERY</span><span class="pgvalue" id="pgC_StallRecoveryVal"></span></div>
                 <input type="range" id="pgC_StallRecovery" min="0" max="1" step="0.05" value="0.4" oninput="pgChanged()">
-                <div class="pghint">Surge on release; below ~0.25 it may stay stalled</div>
+                <div class="pghint">Surge on release; below ~0.6 it may stay stalled</div>
+            </div>
+            <div class="pgrow">
+                <div class="pglabel"><span>SURGE STRENGTH</span><span class="pgvalue" id="pgC_SurgeStrengthVal"></span></div>
+                <input type="range" id="pgC_SurgeStrength" min="0" max="2" step="0.05" value="0.7" oninput="pgChanged()">
+                <div class="pghint">Shoot after a stall or from far behind; brake to stop it</div>
             </div>
             <div class="pgrow">
                 <div class="pglabel"><span>BRAKE CURVE</span><span class="pgvalue" id="pgC_BrakeCurveVal"></span></div>
@@ -1862,7 +1867,6 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
 
 <script src="sectors.js"></script>
-<script src="serverUrl.js"></script>
 <script>
 
     "object" != typeof ue || "object" != typeof ue.interface ? ("object" != typeof ue && (ue = {}), ue.interface = {}, ue.interface.broadcast = function (e, t) {
@@ -2394,6 +2398,37 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ue4("startvr", {});
     }
 
+    // Server used by MULTIPLAYER. Starts with SETTINGS_DEFAULTS.server, Unreal sets it with
+    // ue.interface.settings({"server": "http://127.0.0.1:8765/", ...}) or
+    // ue.interface.serverurl({"url": "http://127.0.0.1:8765/"}). "/cloudbase1337" is added if missing.
+    let serverUrl = { "url": "" };
+    function setServerUrl(address) {
+        address = String(address || "").trim().replace(/\/+$/, "");
+        if (!address) {
+            return; // nothing given: keep the current server
+        }
+        if (!/\/cloudbase1337$/.test(address)) {
+            address += "/cloudbase1337";
+        }
+        serverUrl = { "url": address };
+    }
+
+    let serverFromUnreal = ""; // set by serverurl: wins over the server in the saved settings
+    ue.interface.serverurl = function (data) {
+        let d = data;
+        if (typeof d === "string") {
+            try { d = JSON.parse(d); } catch (e) { } // plain address
+        }
+        const address = d && typeof d === "object" ? d.url : d;
+        if (!address) {
+            return;
+        }
+        setServerUrl(address);
+        serverFromUnreal = serverUrl.url.replace(/cloudbase1337$/, "");
+        document.getElementById("set_server").value = serverFromUnreal;
+        settingsChanged();
+    };
+
     function multiplayer() {
         ue4("url", serverUrl);
         console.log(serverUrl);
@@ -2469,18 +2504,18 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         PitchDamping: { digits: 1, sign: 1 }
     };
     // Full class data (FParagliderClassData). Must match ClassPreset() in ParagliderFlightModel.cpp.
-    function pgPreset(trim, accel, stall, ar, cd0, sharp, collapse, cmq, clp, cnr, recovery, brake) {
+    function pgPreset(trim, accel, stall, ar, cd0, sharp, collapse, cmq, clp, cnr, recovery, surge, brake) {
         return {
             TrimSpeedKmh: trim, AcceleratedSpeedKmh: accel, StallSpeedKmh: stall, ReferenceWingLoading: 3.4,
             TypicalAspectRatio: ar, ProfileDrag: cd0, StallSharpnessDeg: sharp, CollapseAlphaDeg: collapse,
-            PitchDamping: cmq, RollDamping: clp, YawDamping: cnr, StallRecovery: recovery, BrakeCurve: brake
+            PitchDamping: cmq, RollDamping: clp, YawDamping: cnr, StallRecovery: recovery, SurgeStrength: surge, BrakeCurve: brake
         };
     }
     const PG_PRESETS = {
-        EN_A: pgPreset(36, 47, 21, 5.0, 0.022, 1.0, -3.0, -12, -0.25, -0.085, 0.5, 1.15),
-        EN_B: pgPreset(37, 51, 21, 5.5, 0.021, 0.8, -2.0, -10, -0.20, -0.07, 0.4, 1.3),
-        EN_C: pgPreset(38, 55, 22, 6.2, 0.018, 0.6, -1.0, -8, -0.15, -0.055, 0.3, 1.45),
-        EN_D: pgPreset(39, 60, 23, 6.9, 0.015, 0.5, -0.5, -6, -0.12, -0.045, 0.25, 1.6)
+        EN_A: pgPreset(36, 47, 21, 5.0, 0.022, 1.0, -3.0, -12, -0.25, -0.085, 0.9, 0.6, 1.15),
+        EN_B: pgPreset(37, 51, 21, 5.5, 0.021, 0.8, -2.0, -10, -0.20, -0.07, 0.9, 0.7, 1.3),
+        EN_C: pgPreset(38, 55, 22, 6.2, 0.018, 0.6, -1.0, -8, -0.15, -0.055, 0.9, 0.95, 1.45),
+        EN_D: pgPreset(39, 60, 23, 6.9, 0.015, 0.5, -0.5, -6, -0.12, -0.045, 0.9, 1.05, 1.6)
     };
     // What the "class default" sliders show for a class
     function pgDisplayValues(c) {
@@ -2521,7 +2556,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ["PitchDamping", "PITCH DAMPING (CmQ)", -30, 0, 0.5, 1, "", "More negative = settles faster"],
         ["RollDamping", "ROLL DAMPING (ClP)", -1, 0, 0.01, 2, "", "More negative = slower, steadier roll"],
         ["YawDamping", "YAW DAMPING (CnR)", -0.3, 0, 0.005, 3, "", "More negative = resists turning"],
-        ["StallRecovery", "STALL RECOVERY", 0, 1, 0.05, 2, "", "Surge on release; below ~0.25 it may stay stalled"],
+        ["StallRecovery", "STALL RECOVERY", 0, 1, 0.05, 2, "", "Surge on release; below ~0.6 it may stay stalled"],
+        ["SurgeStrength", "SURGE STRENGTH", 0, 2, 0.05, 2, "", "Shoot after a stall or from far behind; brake to stop it"],
         ["BrakeCurve", "BRAKE CURVE", 0.5, 3, 0.05, 2, "", ">1 = soft first part of the brake travel"]
     ];
     for (const a of PG_ADVANCED) { PG_DEFAULTS[a[0]] = a[5]; }
@@ -3086,11 +3122,15 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     function settingsApply() {
         ue4("applySettings", getSettings()); // use now, without saving
+        serverFromUnreal = ""; // the player chose a server here
+        setServerUrl(getSettings().server);
         document.getElementById("set_Status").innerText = "Applied (not saved)";
     }
 
     function settingsSave() {
         ue4("saveSettings", getSettings());
+        serverFromUnreal = ""; // the player chose a server here
+        setServerUrl(getSettings().server);
         document.getElementById("set_Status").innerText = "Saved";
     }
 
@@ -3116,9 +3156,18 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     ue.interface.settings = function (data) {
         const s = typeof data === "string" ? JSON.parse(data) : data;
+        if (s && serverFromUnreal) {
+            s.server = serverFromUnreal;
+        }
         setSettings(s);
+        setServerUrl(s && s.server);
         settingsChanged();
     };
+
+    // Ask for the saved settings at startup, so MULTIPLAYER knows the server before the panel is opened
+    window.addEventListener("load", function () {
+        setTimeout(function () { ue4("getSettings", {}); }, 500);
+    });
 
     // Opening an aircraft panel closes the settings (and the other way round)
     (function initSettings() {
@@ -3131,6 +3180,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY)); } catch (e) { }
         setSettings(saved);
+        setServerUrl(SETTINGS_DEFAULTS.server); // until Unreal sends its settings
     })();
 
     // ---------------- SETUP container ----------------

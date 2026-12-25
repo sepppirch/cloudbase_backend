@@ -61,8 +61,10 @@ struct FParagliderClassData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float PitchDamping = -10.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float RollDamping = -0.2f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float YawDamping = -0.1f;
-	/** Forward surge of a stalled wing once the brakes are released (below ~0.25 it may stay stalled) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float StallRecovery = 0.4f;
+	/** Forward surge of a stalled wing once the brakes are released (below ~0.6 it may stay stalled) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float StallRecovery = 0.9f;
+	/** How hard a wing that hangs far behind the pilot surges forward with the brakes released; higher classes more */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float SurgeStrength = 0.7f;
 	/** >1 = soft first part of brake travel; higher classes have shorter, sharper brakes */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Class") float BrakeCurve = 1.7f;
 };
@@ -175,6 +177,13 @@ struct FParagliderState
 	/** Turbulence gusts (see FlightModelTurbulence.h): velocity (world, m/s) and air rotation (body, rad/s) */
 	UPROPERTY() FVector GustVelocity = FVector::ZeroVector;
 	UPROPERTY() FVector GustRates = FVector::ZeroVector;
+	/** 0..1 per side: how far the brakes have stalled the wing. Stays up until the airflow is attached again. */
+	UPROPERTY() float StallHoldLeft = 0.f;
+	UPROPERTY() float StallHoldRight = 0.f;
+	/** 0..1: energy of a wing hanging behind the pilot, released as a forward shoot */
+	UPROPERTY() float ShootCharge = 0.f;
+	/** Seconds left of a full frontal collapse after an unbraked shoot; then the wing reopens stalled */
+	UPROPERTY() float FrontalTime = 0.f;
 };
 
 USTRUCT(BlueprintType)
