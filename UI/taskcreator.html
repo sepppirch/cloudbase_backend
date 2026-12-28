@@ -7,404 +7,251 @@
         if (status) { status.innerText = text; } else { window.pgPendingError = text; }
     };
 </script>
-<script src="grid.js"></script>
 <script>
+    // Curve editor <mc-bezier>: two cubic beziers p0..p3 and p3..p6.
+    // The points are stored in the attributes p0x..p6y in a fixed 400 x 400 space (y down), whatever size the
+    // graph has on screen: x 0..400 = xmin..xmax, y 300 = ymin, y 100 = ymax. Unreal reads the same numbers.
+    const BEZ_SIZE = 400, BEZ_YMIN = 300, BEZ_YMAX = 100;
+    const BEZ_GRAB = 16; // px around a point that still grabs it
+
     class mcBezier extends HTMLElement {
-        constructor() {
-            super();
-        }
         connectedCallback() {
-            let template = document.querySelector('#mcB-template').content;
-            this.attachShadow({ mode: 'open' }).appendChild(template.cloneNode(true));
-
-            var name = this.getAttribute('name');
-
-            var xmin = parseFloat(this.getAttribute('xmin'));
-            var xmax = parseFloat(this.getAttribute('xmax'));
-
-            var ymin = parseFloat(this.getAttribute('ymin'));
-            var ymax = parseFloat(this.getAttribute('ymax'));
-            var p0x = this.getAttribute('p0x');
-            var p0y = this.getAttribute('p0y');
-            var p1x = this.getAttribute('p1x');
-            var p1y = this.getAttribute('p1y');
-            var p2x = this.getAttribute('p2x');
-            var p2y = this.getAttribute('p2y');
-            var p3x = this.getAttribute('p3x');
-            var p3y = this.getAttribute('p3y');
-            var p4x = this.getAttribute('p4x');
-            var p4y = this.getAttribute('p4y');
-            var p5x = this.getAttribute('p5x');
-            var p5y = this.getAttribute('p5y');
-            var p6x = this.getAttribute('p6x');
-            var p6y = this.getAttribute('p6y');
-            //let name_button = this.shadowRoot.querySelector("#name");
-            let this_canvas = this.shadowRoot.querySelector("#myCanvas");
-            this_canvas.style.background = "url('grid.png')";
-            let label = this.shadowRoot.querySelector("#name");
-            label.innerHTML = name;
-
-
-            let yaxis = this.shadowRoot.querySelector("#yaxis");
-            yaxis.innerHTML = this.getAttribute('yaxis');
-            let yaxisL0 = this.shadowRoot.querySelector("#yaxisL0");
-            yaxisL0.innerHTML = ymin;
-            let yaxisL1 = this.shadowRoot.querySelector("#yaxisL1");
-            yaxisL1.innerHTML = ymin + (ymax - ymin) / 2;
-            let yaxisL2 = this.shadowRoot.querySelector("#yaxisL2");
-            yaxisL2.innerHTML = ymax;
-
-            let xaxis = this.shadowRoot.querySelector("#xaxis");
-            xaxis.innerHTML = this.getAttribute('xaxis');
-            let xaxisL0 = this.shadowRoot.querySelector("#xaxisL0");
-            xaxisL0.innerHTML = xmin;
-            let xaxisL1 = this.shadowRoot.querySelector("#xaxisL1");
-            xaxisL1.innerHTML = xmin + (xmax - xmin) / 2;
-            let xaxisL2 = this.shadowRoot.querySelector("#xaxisL2");
-            xaxisL2.innerHTML = xmax;
-
-
-
-
-
-            //document.getElementById("nextTP").innerHTML = rtimestr 
-            var c = this_canvas;
-            //var points = [198.470261, 195.236755, 189.973984, 186.208008, 182.249985, 175.979248, 171.59375, 167.058258, 162.384735, 157.585266, 152.671753, 147.65625, 142.550766, 137.367249, 132.117737, 129.472015, 124.145981, 118.783997, 113.39801, 108.000008, 102.60202, 99.906754, 94.53125, 89.185745, 83.88224, 78.632751, 76.032005, 70.885994, 65.824005, 60.858006, 58.414757, 53.615242, 48.941753, 44.406254, 40.020741, 35.797256, 33.75, 29.791996, 26.025999, 22.464001, 19.118004, 15.999999, 13.122001, 10.496004, 8.133999, 6.048, 3.462748, 2.11925, 1.09375, 0.178, 2.99975, 8.99325, 17.945999, 23.872002, 29.749998, 38.450752, 44.156254, 49.771751, 55.285248, 60.684746, 65.958252, 71.09375, 76.079262, 80.902756, 85.552246, 87.807999, 92.173988, 96.336006, 100.28199, 104.0, 107.478004, 109.123253, 112.21875, 115.044235, 117.587746, 119.837234, 120.847992, 122.634003, 124.095985, 125.222, 125.655258, 126.254753, 126.488251, 126.34375, 125.809235, 124.872742, 124.25, 122.688004, 120.694, 118.256004, 115.362, 112.0, 108.157997, 103.824005, 98.985992, 93.632004, 84.607239, 77.910751, 70.65625, 58.701992];
-            var mousePosition;
-            //track state of mousedown and up
-            var isMouseDown;
-
-
-            //name_button.style.background = this.getAttribute('color');
-            //name_button.style.background = url('images/NotR;ecording.png')
-            var fun = this.getAttribute('fn');
-
-
-            const context = this_canvas.getContext('2d');
-            var ctx = context;
-            //make some circles
-            var c1 = new Circle(p0x, p0y, 8, "blue", "black");
-            var c2 = new Circle(p1x, p1y, 6, "green", "black");
-            var c3 = new Circle(p2x, p2y, 6, "red", "black");
-            var c4 = new Circle(p3x, p3y, 8, "grey", "black");
-            var c5 = new Circle(p4x, p4y, 6, "green", "black");
-            var c6 = new Circle(p5x, p5y, 6, "green", "black");
-            var c7 = new Circle(p6x, p6y, 8, "blue", "black");
-            //initialise our circles
-            var circles = [c1, c2, c3, c4, c5, c6, c7];
-            var xoff = c3.x - c4.x;
-            var yoff = c3.y - c4.y;
-            var x1off = c5.x - c4.x;
-            var y1off = c5.y - c4.y;
-            c.addEventListener('mousemove', move, false);
-            c.addEventListener('mousedown', setDraggable, false);
-            c.addEventListener('mouseup', setDraggable, false);
-            c.addEventListener('click', () => {
-                //console.log('select ' + this.getAttribute('name'));
-                this.setAttribute('p0x', c1.x);
-                this.setAttribute('p0y', c1.y);
-                this.setAttribute('p1x', c2.x);
-                this.setAttribute('p1y', c2.y);
-                this.setAttribute('p2x', c3.x);
-                this.setAttribute('p2y', c3.y);
-                this.setAttribute('p3x', c4.x);
-                this.setAttribute('p3y', c4.y);
-                this.setAttribute('p4x', c5.x);
-                this.setAttribute('p4y', c5.y);
-                this.setAttribute('p5x', c6.x);
-                this.setAttribute('p5y', c6.y);
-                this.setAttribute('p6x', c7.x);
-                this.setAttribute('p6y', c7.y);
-
-                //socket.emit('ex', { usr:uid, msg: this.getAttribute('name'), id: this.getAttribute('parent'),val: this.getAttribute('val'),  fn: fun});
-            });
-            function draw() {
-                //clear canvas
-
-                ctx.clearRect(0, 0, c.width, c.height);
-
-                ctx.beginPath();
-                ctx.moveTo(c1.x, c1.y);
-                ctx.bezierCurveTo(c2.x, c2.y, c3.x, c3.y, c4.x, c4.y);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.moveTo(c4.x, c4.y);
-                ctx.bezierCurveTo(c5.x, c5.y, c6.x, c6.y, c7.x, c7.y);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.lineWidth = 1;
-                ctx.moveTo(c1.x, c1.y);
-                ctx.lineTo(c2.x, c2.y);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(c3.x, c3.y);
-                ctx.lineTo(c4.x, c4.y);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(c5.x, c5.y);
-                ctx.lineTo(c4.x, c4.y);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(c6.x, c6.y);
-                ctx.lineTo(c7.x, c7.y);
-                ctx.stroke();
-
-
-                drawCircles();
-                xoff = c3.x - c4.x;
-                yoff = c3.y - c4.y;
-                x1off = c5.x - c4.x;
-                y1off = c5.y - c4.y;
+            if (!this.shadowRoot) {
+                const template = document.querySelector('#mcB-template').content;
+                this.attachShadow({ mode: 'open' }).appendChild(template.cloneNode(true));
+                this.canvas = this.shadowRoot.querySelector("canvas");
+                this.canvas.addEventListener("mousedown", e => this.startDrag(e));
+                this.canvas.addEventListener("mousemove", e => {
+                    if (!this.drag) { this.canvas.style.cursor = this.pick(e) < 0 ? "default" : "pointer"; }
+                });
+                this.onMove = e => this.moveDrag(e);
+                this.onUp = () => this.endDrag();
             }
-
-            //draw circles
-            function drawCircles() {
-                for (var i = circles.length - 1; i >= 0; i--) {
-
-                    circles[i].draw();
-
-                }
+            this.shadowRoot.querySelector("#name").innerText = this.getAttribute("name");
+            this.pts = [];
+            for (let i = 0; i < 7; i++) {
+                this.pts.push({ x: parseFloat(this.getAttribute("p" + i + "x")) || 0, y: parseFloat(this.getAttribute("p" + i + "y")) || 0 });
             }
-
-            //key track of circle focus and focused index
-            var focused = {
-                key: 0,
-                state: false
-            }
-
-            //circle Object
-            function Circle(x, y, r, fill, stroke) {
-                this.startingAngle = 0;
-                this.endAngle = 2 * Math.PI;
-                this.x = x;
-                this.y = y;
-                this.r = r;
-
-                this.fill = fill;
-                this.stroke = stroke;
-
-                this.draw = function () {
-                    ctx.beginPath();
-                    ctx.arc(this.x, this.y, this.r, this.startingAngle, this.endAngle);
-                    ctx.fillStyle = this.fill;
-                    ctx.lineWidth = 3;
-                    ctx.fill();
-                    ctx.strokeStyle = this.stroke;
-                    ctx.stroke();
-                }
-            }
-
-            function move(e) {
-                if (!isMouseDown) {
-                    return;
-                }
-                getMousePosition(e);
-                //if any circle is focused
-                if (focused.state) {
-                    if (circles[focused.key]["fill"] == "blue") {
-                        circles[focused.key].y = mousePosition.y;
-                    }
-                    else {
-                        circles[focused.key].x = mousePosition.x;
-                        circles[focused.key].y = mousePosition.y;
-                        if (circles[focused.key]["fill"] == "grey") {
-
-                            c3.x = mousePosition.x + xoff;
-                            c3.y = mousePosition.y + yoff;
-                            c5.x = mousePosition.x + x1off;
-                            c5.y = mousePosition.y + y1off;
-
-                        }
-
-                        if (circles[focused.key]["fill"] == "red") {
-                            c5.x = (c4.x - xoff);
-                            c5.y = (c4.y - yoff);
-                        }
-
-                    }
-
-                    draw();
-                    return;
-                }
-                //no circle currently focused check if circle is hovered
-                for (var i = 0; i < circles.length; i++) {
-                    if (intersects(circles[i])) {
-                        circles.move(i, 0);
-                        focused.state = true;
-                        break;
-                    }
-                }
-                draw();
-            }
-
-            //set mousedown state
-            function setDraggable(e) {
-                var t = e.type;
-                if (t === "mousedown") {
-                    isMouseDown = true;
-                } else if (t === "mouseup") {
-                    isMouseDown = false;
-                    releaseFocus();
-                }
-            }
-
-            function releaseFocus() {
-                focused.state = false;
-            }
-
-            function getMousePosition(e) {
-                var rect = c.getBoundingClientRect();
-                mousePosition = {
-                    x: Math.round(e.x - rect.left),
-                    y: Math.round(e.y - rect.top)
-                }
-            }
-
-            //detects whether the mouse cursor is between x and y relative to the radius specified
-            function intersects(circle) {
-                // subtract the x, y coordinates from the mouse position to get coordinates 
-                // for the hotspot location and check against the area of the radius
-                var areaX = mousePosition.x - circle.x;
-                var areaY = mousePosition.y - circle.y;
-                //return true if x^2 + y^2 <= radius squared.
-                return areaX * areaX + areaY * areaY <= circle.r * circle.r;
-            }
-
-
-
-            Array.prototype.move = function (old_index, new_index) {
-                if (new_index >= this.length) {
-                    var k = new_index - this.length;
-                    while ((k--) + 1) {
-                        this.push(undefined);
-                    }
-                }
-                this.splice(new_index, 0, this.splice(old_index, 1)[0]);
-            };
-            draw();
-            /*
-            for(var i = 0; i < 100; i++){
-                var newcircle = new Circle(i*4, points[i], 2, "blue", "black");
-                newcircle.draw();
-            }
-            */
+            this.draw();
         }
 
+        disconnectedCallback() {
+            this.endDrag();
+        }
+
+        // graph space <-> pixels on screen
+        px(p) { return { x: p.x / BEZ_SIZE * this.canvas.clientWidth, y: p.y / BEZ_SIZE * this.canvas.clientHeight }; }
+
+        mouse(e) {
+            const r = this.canvas.getBoundingClientRect();
+            return { x: e.clientX - r.left, y: e.clientY - r.top };
+        }
+
+        // Nearest point under the mouse, or -1. Handles win if they lie on their anchor, so they can be pulled out.
+        pick(e) {
+            const m = this.mouse(e);
+            let best = -1, bestDist = BEZ_GRAB;
+            for (const i of [1, 2, 4, 5, 0, 3, 6]) {
+                const p = this.px(this.pts[i]);
+                const d = Math.sqrt((p.x - m.x) * (p.x - m.x) + (p.y - m.y) * (p.y - m.y));
+                if (d < bestDist) { best = i; bestDist = d; }
+            }
+            return best;
+        }
+
+        startDrag(e) {
+            const i = e.button === 0 ? this.pick(e) : -1;
+            if (i < 0) { return; }
+            e.preventDefault();
+            this.drag = { i: i, from: this.mouse(e), start: this.pts.map(p => ({ x: p.x, y: p.y })) };
+            // on the window, so dragging goes on outside the graph and always ends
+            window.addEventListener("mousemove", this.onMove);
+            window.addEventListener("mouseup", this.onUp);
+            this.draw();
+        }
+
+        moveDrag(e) {
+            const m = this.mouse(e), d = this.drag;
+            // released outside the window. Only if this browser reports held buttons at all (seen before in this drag)
+            if (e.buttons) { d.held = true; } else if (d.held) { this.endDrag(); return; }
+            this.movePoint(d.i, d.start[d.i].x + (m.x - d.from.x) / this.canvas.clientWidth * BEZ_SIZE,
+                d.start[d.i].y + (m.y - d.from.y) / this.canvas.clientHeight * BEZ_SIZE, d.start);
+            this.store();
+            this.draw();
+        }
+
+        endDrag() {
+            if (!this.drag) { return; }
+            this.drag = null;
+            window.removeEventListener("mousemove", this.onMove);
+            window.removeEventListener("mouseup", this.onUp);
+            this.draw();
+        }
+
+        // Moves point i to x, y. s = all points when the drag started, so handles come back when dragging back.
+        movePoint(i, x, y, s) {
+            const lim = (v, a, b) => Math.min(Math.max(v, a), b);
+            const p = this.pts;
+            y = lim(y, 0, BEZ_SIZE);
+            if (i === 0 || i === 6) { // ends only move up and down, with their handle
+                const h = i === 0 ? 1 : 5;
+                p[i] = { x: s[i].x, y: y };
+                p[h] = { x: s[h].x, y: lim(s[h].y + y - s[i].y, 0, BEZ_SIZE) };
+            } else if (i === 3) { // middle point takes both handles along
+                x = lim(x, 0, BEZ_SIZE);
+                const dx = x - s[3].x, dy = y - s[3].y;
+                p[3] = { x: x, y: y };
+                p[2] = { x: lim(s[2].x + dx, 0, x), y: lim(s[2].y + dy, 0, BEZ_SIZE) };
+                p[4] = { x: lim(s[4].x + dx, x, BEZ_SIZE), y: lim(s[4].y + dy, 0, BEZ_SIZE) };
+                p[1] = { x: Math.min(s[1].x, x), y: s[1].y };
+                p[5] = { x: Math.max(s[5].x, x), y: s[5].y };
+            } else { // handles stay on their side of the middle point: one value per x, no loops
+                const left = i < 3;
+                p[i] = { x: left ? lim(x, 0, p[3].x) : lim(x, p[3].x, BEZ_SIZE), y: y };
+                if (i === 2 || i === 4) { this.alignHandle(i, 6 - i, s); }
+            }
+        }
+
+        // Keeps the curve smooth at the middle point: handle o points away from handle i and keeps its length
+        alignHandle(i, o, s) {
+            const c = this.pts[3], dx = c.x - this.pts[i].x, dy = c.y - this.pts[i].y;
+            const len = Math.sqrt(dx * dx + dy * dy);
+            let k = Math.sqrt((s[o].x - c.x) * (s[o].x - c.x) + (s[o].y - c.y) * (s[o].y - c.y));
+            if (len < 1 || k < 1) { return; }
+            const ux = dx / len, uy = dy / len;
+            // shorter if it would leave the graph
+            if (ux > 0) { k = Math.min(k, (BEZ_SIZE - c.x) / ux); } else if (ux < 0) { k = Math.min(k, -c.x / ux); }
+            if (uy > 0) { k = Math.min(k, (BEZ_SIZE - c.y) / uy); } else if (uy < 0) { k = Math.min(k, -c.y / uy); }
+            this.pts[o] = { x: c.x + ux * k, y: c.y + uy * k };
+        }
+
+        store() {
+            for (let i = 0; i < 7; i++) {
+                this.setAttribute("p" + i + "x", Math.round(this.pts[i].x));
+                this.setAttribute("p" + i + "y", Math.round(this.pts[i].y));
+            }
+        }
+
+        draw() {
+            const c = this.canvas, w = c.clientWidth, h = c.clientHeight;
+            if (!w || !h) { return; } // not visible: redrawCurves() draws it when the editor opens
+            const scale = window.devicePixelRatio || 1;
+            c.width = Math.round(w * scale);
+            c.height = Math.round(h * scale);
+            const ctx = c.getContext("2d");
+            ctx.scale(scale, scale);
+            const X = x => x / BEZ_SIZE * w, Y = y => y / BEZ_SIZE * h;
+            const line = (x0, y0, x1, y1) => { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+
+            ctx.lineWidth = 1;
+            for (let g = 50; g < BEZ_SIZE; g += 50) {
+                ctx.strokeStyle = "rgba(0, 0, 0, 0.12)";
+                line(X(g), 0, X(g), h);
+                ctx.strokeStyle = g === BEZ_YMIN || g === BEZ_YMAX ? "rgba(0, 0, 0, 0.5)" : "rgba(0, 0, 0, 0.12)";
+                line(0, Y(g), w, Y(g));
+            }
+
+            // axis labels
+            const xmin = parseFloat(this.getAttribute("xmin")), xmax = parseFloat(this.getAttribute("xmax"));
+            const ymin = parseFloat(this.getAttribute("ymin")), ymax = parseFloat(this.getAttribute("ymax"));
+            ctx.fillStyle = "#333";
+            ctx.font = "10px arial";
+            ctx.textBaseline = "bottom";
+            ctx.textAlign = "left";
+            ctx.fillText(ymax, 10, Y(BEZ_YMAX) - 1);
+            ctx.fillText((ymin + ymax) / 2, 10, Y((BEZ_YMIN + BEZ_YMAX) / 2) - 1);
+            ctx.fillText(ymin, 10, Y(BEZ_YMIN) - 1);
+            ctx.fillText(xmin, 3, h - 2);
+            ctx.textAlign = "center";
+            ctx.fillText((xmin + xmax) / 2, w / 2, h - 2);
+            ctx.textAlign = "right";
+            ctx.fillText(xmax, w - 3, h - 2);
+            ctx.fillText(this.getAttribute("xaxis"), w - 3, h - 14);
+            ctx.textBaseline = "top";
+            ctx.textAlign = "left";
+            ctx.fillText(this.getAttribute("yaxis"), 3, 3);
+
+            const P = this.pts.map(p => this.px(p));
+            ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+            for (const [a, b] of [[0, 1], [2, 3], [3, 4], [5, 6]]) { line(P[a].x, P[a].y, P[b].x, P[b].y); }
+            ctx.strokeStyle = "black";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(P[0].x, P[0].y);
+            ctx.bezierCurveTo(P[1].x, P[1].y, P[2].x, P[2].y, P[3].x, P[3].y);
+            ctx.bezierCurveTo(P[4].x, P[4].y, P[5].x, P[5].y, P[6].x, P[6].y);
+            ctx.stroke();
+
+            for (const i of [6, 3, 0, 5, 4, 2, 1]) {
+                const anchor = i % 3 === 0;
+                ctx.beginPath();
+                ctx.arc(P[i].x, P[i].y, (anchor ? 6 : 4.5) + (this.drag && this.drag.i === i ? 2 : 0), 0, 2 * Math.PI);
+                ctx.fillStyle = i === 3 ? "grey" : anchor ? "blue" : "green";
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // value of the point on the curve while it is dragged
+            if (this.drag && this.drag.i % 3 === 0) {
+                const p = this.pts[this.drag.i];
+                const fmt = v => String(Math.round(v * 10) / 10);
+                ctx.fillStyle = "black";
+                ctx.font = "bold 12px arial";
+                ctx.textAlign = "right";
+                ctx.fillText(fmt(xmin + p.x / BEZ_SIZE * (xmax - xmin)) + " / "
+                    + fmt(ymin + (BEZ_YMIN - p.y) / (BEZ_YMIN - BEZ_YMAX) * (ymax - ymin)), w - 3, 3);
+            }
+        }
     }
     customElements.define('mc-bezier', mcBezier);
+
+    // Unreal 4.27's browser is Chromium 59 (no ResizeObserver): call this whenever the graphs change size
+    function redrawCurves() {
+        const curves = document.getElementsByTagName("mc-bezier");
+        for (let i = 0; i < curves.length; i++) { curves[i].draw(); }
+    }
+    window.addEventListener("resize", redrawCurves);
 </script>
 
 
 <template id="mcB-template">
     <style>
-        button {
-            width: 380px;
-            height: 30px;
-            font-family: 'Future', sans-serif;
-            overflow: hidden;
+        :host {
+            position: absolute;
+            left: 2px;
+            top: 2px;
+            right: 2px;
+            bottom: 2px;
+        }
+
+        #name {
+            font-family: "arial";
+            font-size: 12px;
             white-space: nowrap;
-            cursor: pointer;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #frame {
+            position: absolute;
+            left: 0;
+            top: 16px;
+            right: 0;
+            bottom: 0;
+        }
+
+        canvas {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
             box-sizing: border-box;
-            padding: 0px 6px;
-            text-align: left;
-            border-radius: 7px;
-
-            border-bottom-left-radius: 0px;
-            font-size: 24px;
-
-            color: rgb(255, 255, 255);
-            cursor: pointer;
-            background: rgba(66, 66, 66, 255);
-            border: 2px solid transparent;
-
-            text-transform: uppercase;
-        }
-
-        h3 {
-            text-align: center;
-            font-family: "arial";
-            font-weight: lighter;
-            font-size: 16px;
-            border: 0px;
-            width: 100%;
-            margin: 0px;
-            padding: 0px;
-            user-select: none;
-        }
-
-
-
-        h4 {
-            text-align: center;
-            font-family: "arial";
-            font-weight: lighter;
-            font-size: 10px;
-            border: 0px;
-            width: 100%;
-            margin: 0px;
-            padding: 0px;
-            user-select: none;
-        }
-
-        h1 {
-            text-align: center;
-            font-family: "arial";
-            font-weight: lighter;
-            font-size: 20px;
-            border: 0px;
-            width: 100%;
-            margin: 0px;
-            padding: 0px;
-            user-select: none;
-        }
-
-        button:hover {
-            border: 2px solid rgb(124, 124, 124);
-            background: rgba(66, 66, 66, 1);
-        }
-
-        button:active {
-            border: 2px solid rgb(190, 190, 190);
+            background-color: rgb(225, 225, 225);
         }
     </style>
-    <h1 id="name" style="text-align:left;">climbrate at altitude</h1><br>
-    <div id="container"
-        style="width: auto; height: 400px; display: inline-block; padding: 20px 20px; position: relative;">
-        <div>
-            <h3 id="yaxis"
-                style="position: absolute; right: -240px; top:50px; text-align:left; float:right; transform: rotate(-90deg);">
-                CLIMB
-                m/s</h3>
-        </div>
-        <div>
-            <h4 id="yaxisL2" style=" position: absolute; top:110px;  left:425px; float:left; text-align:left; ">4</h4>
-        </div>
-        <div>
-            <h4 id="yaxisL1" style=" position: absolute; top:210px; left:425px; float:left; text-align:left; ">2</h4>
-        </div>
-        <div>
-            <h4 id="yaxisL0" style=" position: absolute; top:310px; left:425px; float:left; text-align:left; ">0</h4>
-        </div>
-        <div>
-            <h4 id="xaxisL0" style=" position: absolute; top:425px; left:20px; float:left; text-align:left; ">0</h4>
-        </div>
-        <div>
-            <h4 id="xaxisL1" style=" position: absolute; top:425px; left:220px; float:left; text-align:left; ">3000</h4>
-        </div>
-        <div>
-            <h4 id="xaxisL2" style=" position: absolute; top:425px; left:420px; float:left; text-align:left; ">6000</h4>
-        </div>
-        <div>
-            <h3 id="xaxis" style="position: absolute; right: 5px; top:0px; float:right; ">ALT m</h3>
-        </div>
-
-        <canvas id="myCanvas" width="400" height="400" style="border:1px solid"></canvas>
-    </div>
-
+    <div id="name"></div>
+    <div id="frame"><canvas></canvas></div>
 </template>
 
 
@@ -434,19 +281,6 @@
 
 
 <style>
-    .column {
-        float: left;
-        width: 500px;
-        background-color: rgb(198, 198, 198);
-    }
-
-    /* Clear floats after the columns */
-    .row:after {
-        content: "";
-        display: table;
-        clear: both;
-    }
-
     h1 {
         text-align: left;
         font-family: "arial";
@@ -493,9 +327,208 @@
         font-size: 25;
     }
 
-    #map {
-        height: 400px;
+    /* --- Task panel: narrow to look at a task, full window to edit it (class "editing") --- */
+    #taskcreator {
+        visibility: hidden;
+        box-sizing: border-box;
+        position: relative;
+        z-index: 1; /* keeps the map buttons below the setup panel */
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        border-radius: 10px;
+        background-color: rgb(197, 197, 197);
+        font-family: "arial";
+    }
 
+    /* top middle of the window */
+    #multiplayer { position: absolute; left: 50%; transform: translateX(-50%); }
+
+    /* Grey panel around the task selection and the task with its map */
+    #taskpanel {
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        box-sizing: border-box;
+        width: 30%;
+        max-height: calc(100vh - 80px); /* below the buttons; long tasks scroll below the selection */
+        margin: 10px 0 0 0;
+        border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+        background-color: rgb(197, 197, 197);
+        font-family: "arial";
+    }
+
+    #taskpanel.editing { box-shadow: none; } /* empty: the editor covers the window */
+    #task { flex: 0 0 auto; padding: 5px; }
+    #tasklist { box-sizing: border-box; max-width: 100%; }
+
+    /* no task selected yet: keeps its size for the map, but takes no room in the panel */
+    #taskpanel:not(.open) #taskcreator:not(.editing) { position: absolute; width: 100%; }
+
+    #tdistance { font-size: 30px; }
+
+    #map { height: 400px; }
+
+    #taskcreator .editonly { display: none; }
+
+    #taskcreator.editing {
+        position: fixed;
+        top: 60px;
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        width: auto;
+        height: auto;
+        margin: 0;
+        padding: 6px;
+        font-size: 12px;
+    }
+
+    .editing .viewonly { display: none; }
+
+    .editing input,
+    .editing select,
+    .editing textarea {
+        box-sizing: border-box;
+        font-size: 13px;
+        padding: 2px 6px;
+        border-radius: 6px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+
+    .editing #tcLeft {
+        display: flex;
+        flex-direction: column;
+        position: absolute;
+        left: 6px;
+        top: 6px;
+        bottom: 6px;
+        width: 32%;
+        overflow-x: hidden;
+        overflow-y: auto; /* only needed in very small windows */
+    }
+
+    .editing #tcLeft > * { flex: 0 0 auto; }
+
+    .editing #tcLeft > #map {
+        flex: 1 1 0;
+        height: auto;
+        min-height: 150px;
+    }
+
+    .editing #edit { font-size: 16px; padding: 4px 10px; }
+    .editing #tdistance { font-size: 18px; }
+
+    .editing #airspace {
+        width: auto;
+        margin: 2px;
+        font-size: 13px;
+    }
+
+    #taskcreator.editing #taskform { display: block; }
+    .tchint { margin: 3px 2px; font-size: 11px; }
+    .tchint input { max-width: 100%; }
+    .viewonly .tchint { margin: 5px; font-size: 16px; }
+    #tracklist { font-size: 16px; }
+    .tchint a { color: #0000c8; text-decoration: underline; cursor: pointer; }
+
+    .tcfields {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-gap: 2px 8px;
+        margin: 2px;
+    }
+
+    .tcfields input,
+    .tcfields select,
+    .tcfields textarea {
+        display: block;
+        width: 100%;
+        margin: 1px 0;
+    }
+
+    .tcfields textarea { background-color: #7dbaff; resize: none; font-family: "arial"; }
+
+    #taskcreator.editing #editor {
+        position: absolute;
+        left: calc(32% + 12px);
+        right: 6px;
+        top: 6px;
+        bottom: 6px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        grid-gap: 6px;
+    }
+
+    /* Shown order: meteo wind, valley wind, thermals, clouds. Set with "order", so that the
+       curves keep their old sequence in the saved task. */
+    .bezgroup {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 170px;
+    }
+
+    .bezhead {
+        flex: 0 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 2px 6px;
+        border-radius: 6px 6px 0 0;
+    }
+
+    .bezhead b { font-size: 15px; margin-right: 10px; }
+    .bezhead label { margin-right: 8px; white-space: nowrap; }
+    .bezhead input[type=number] { width: 5.2em; }
+
+    .bezrow { flex: 1 1 0; display: flex; min-height: 0; }
+
+    .bezcell {
+        position: relative; /* the graph fills it with fixed offsets, percentage heights fail in Chromium 59 */
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    #map .maptoggle {
+        display: none;
+        font-size: 14px;
+        padding: 4px 8px;
+        cursor: pointer;
+    }
+
+    .editing #map .maptoggle { display: block; }
+
+    /* Cylinders (can be dragged in edit mode), arrows and distances between them */
+    .editing #map .tccylinder,
+    .editing #map .my-div-icon { cursor: move; }
+
+    .editing #map .my-div-icon span,
+    #map .tcleg span {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        padding: 1px 5px;
+        border-radius: 8px;
+        font: bold 12px arial;
+        white-space: nowrap;
+    }
+
+    .editing #map .my-div-icon span { background: #0000c8; color: #fff; }
+    .editing #map .my-div-icon.selected span { background: #ff6a00; }
+    #map .tcleg span { background: rgba(255, 255, 255, 0.85); color: #000; }
+
+    #map .tcleg svg {
+        position: absolute;
+        left: -8px;
+        top: -8px;
+        fill: #ffd000;
+        stroke: #000;
     }
 
     /* --- Paraglider setup panel --- */
@@ -543,6 +576,18 @@
         padding: 0;
         box-shadow: none;
         background-color: transparent;
+    }
+
+    .colorpicks { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 6px 10px; }
+    .colorpicks label { font-size: 12px; }
+    .colorpicks select { display: block; box-sizing: border-box; width: 100%; font-size: 16px; }
+    .texpreview {
+        display: none;
+        height: 96px;
+        max-width: 90%;
+        margin-top: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 4px;
     }
 
     #pgsetup .pghint,
@@ -604,6 +649,16 @@
         z-index: 1000;
     }
 
+    #setupPanel > * { flex-shrink: 0; } /* long sections scroll, they do not squash the headers */
+
+    /* while a task is edited, the open setup panel is a column right of the editor */
+    .setupediting #taskcreator { right: 440px; }
+    .setupediting #setupPanel { bottom: 10px; max-height: none; }
+    @media (max-width: 1500px) {
+        .setupediting #setupPanel { width: 330px; }
+        .setupediting #taskcreator { right: 350px; }
+    }
+
     #setupPanel #pgsetup,
     #setupPanel .acsetup {
         position: static;
@@ -656,10 +711,11 @@
 
         <input type="button" value="FLY" id="fly" onclick="fly();" />
 
-        <input type="button" value="SAVE" onclick="reset();" />
-        <input type="button" value="MULTIPLAYER" onclick="multiplayer();" />
-        <input type="button" value="SETUP" onclick="toggleSetupPanel();" />
-        <input type="button" value="EXIT" onclick="quit();" style="float: right;" />
+        <input type="button" value="MULTIPLAYER" id="multiplayer" onclick="multiplayer();" />
+        <div style="float: right;">
+            <input type="button" value="SETTINGS" onclick="toggleSetupPanel();" />
+            <input type="button" value="EXIT" onclick="quit();" />
+        </div>
 
     </div>
 
@@ -742,6 +798,16 @@
         <div class="pgrow">
             <div class="pglabel"><label><input type="checkbox" id="set_taskcylinder" onchange="settingsChanged()"> TASK CYLINDER</label></div>
             <div class="pghint">taskcylinder</div>
+        </div>
+        <div class="pgsection">CUSTOM COLORS</div>
+        <div class="pgrow">
+            <div class="colorpicks">
+                <label>COLOR 1<select id="set_customcolor0" onchange="customColorChanged()"></select></label>
+                <label>COLOR 2<select id="set_customcolor1" onchange="customColorChanged()"></select></label>
+                <label>COLOR 3<select id="set_customcolor2" onchange="customColorChanged()"></select></label>
+                <label>COLOR 4<select id="set_customcolor3" onchange="customColorChanged()"></select></label>
+            </div>
+            <div class="pghint">Color code: <b id="set_customcolorCode"></b></div>
         </div>
         <div class="pgsection">VR</div>
         <div class="pgrow">
@@ -1694,157 +1760,150 @@
         <input type="button" value="FLY WITH THIS GLIDER" onclick="acSubmit('hg');" />
     </div>
     </div>
-    <div id="task"><br>
-        <h1> SELECT A TASK</h1><select id="tasklist" onchange="loadtask()"></select>
-    </div><br>
-    <div style="background: #4a9eff00;  ">
+    <div id="taskpanel">
+        <div id="task">
+            <h1>SELECT A TASK</h1>
+            <select id="tasklist" onchange="loadtask()"></select><br>
+            <input type="button" value="SAVE TRACK" onclick="reset();" />
+        </div>
     
         
 		
 
-        <div id="taskcreator"
-            style="overflow: hidden; overflow-x: hidden; margin: 10; height:70%; border-radius: 10px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);  background-color: rgb(197, 197, 197); visibility:hidden ;width: 30%; ">
-            
-            <h1 id = "tdistance" style="background-color: #0099ff00;"></h1>
-            <input id="edit" type="button" value="EDIT" onclick="setEdit();" />
-            <div id="map"></div>
-            <h1> SELECT A TRACK TO CONTINUE</h1><select id="tracklist" onchange="continueTrack()"></select>
-            <h1 id="airspace">CLICK MAP FOR AIRSPACE INFO</h1>
-            <h3 id="discriptionreadonly" ></h3>
-            <br>
-            <h3 id="wdiscriptionreadonly"></h3>
-
-            
-            <div id = "editor" style="display: none">
-            <h3>
-                <input id="setStart" type="button" value="SET START" onclick="setStart();" /> RADIUS:<input type="text"
-                    value="500" id="radius" size="3"> <input id="makeCylinder" type="button" value="MAKE CYLINDER"
-                    onclick="userMakeCylinder();" />
-                <input id="RESET" type="button" value="RESET" onclick="deleteCylinders();" />
-                
-            </h3>
-            <h3>TASK NAME: <input type="text" id="taskname"><br>
-                <h3>CREATOR: <input type="text" id="creator"><br>START TIME: <input type="time" value="11:30"
-                        id="starttime"><br>
-                    <h3>AIRCRAFT </h3>
-                    <select name="aircraft" id="aircraft">
-                        <option value="Paraglider">Paraglider</option>
-                        <option value="Hangglider" >Hangglider</option>
-                        <option value="Glider" >Glider</option>
-                        <option value="Wingsuit">Wingsuit</option>
-                        <option value="Spectator">Spectator</option>
-                    </select>
-                    <h3>To create a task, first click on the takoff location on the map then press the SET START
-                        button.<br>After that, create the turnpoints by clicking the map and pressing the MAKE CYLINDER
-                        button with the desired radius.</h3>
-                    <h3>OR SELECT one or multiple IGC files</h3><input type="file" id="file-selector" value="GPS"
-                        accept=".igc" multiple>
+        <div id="taskcreator">
+            <div id="tcLeft">
+                <div id="tcHead">
+                    <input id="edit" type="button" value="EDIT" onclick="setEdit();" />
+                    <span id="tdistance"></span>
+                </div>
+                <div id="map"></div>
+                <div class="viewonly">
+                    <div class="tchint"><a href="#" onclick="toggleField('tracklist'); return false;">Select a track to continue</a></div>
+                    <select id="tracklist" onchange="continueTrack()" style="display: none;"></select>
+                </div>
+                <h1 id="airspace">CLICK MAP FOR AIRSPACE INFO</h1>
+                <div class="viewonly">
+                    <h3 id="discriptionreadonly"></h3>
                     <br>
-                    <br>TASK DESCRIPTION: <br>
-            <textarea id="description" name="w3review" rows="4" cols="55">
+                    <h3 id="wdiscriptionreadonly"></h3>
+                </div>
+
+                <div class="editonly" id="taskform">
+                    <div class="tcrow">
+                        <input id="setStart" type="button" value="SET START" onclick="setStart();" />
+                        <label>RADIUS <input type="text" value="500" id="radius" size="4" oninput="radiusTyped();" onchange="radiusDone();"></label>
+                        <input id="makeCylinder" type="button" value="MAKE CYLINDER" onclick="userMakeCylinder();" />
+                        <input id="RESET" type="button" value="RESET" onclick="deleteCylinders();" />
+                    </div>
+                    <div class="tchint">Click the takeoff on the map, then SET START. Then click each turnpoint and press
+                        MAKE CYLINDER. Click a cylinder to select it and change its RADIUS, drag it to
+                        move it. <a href="#" onclick="toggleField('file-selector'); return false;">Or select one or more IGC files</a>
+                        <input type="file" id="file-selector" value="GPS" accept=".igc" multiple style="display: none;"></div>
+                    <div class="tcfields">
+                        <label>TASK NAME <input type="text" id="taskname"></label>
+                        <label>CREATOR <input type="text" id="creator"></label>
+                        <label>START TIME <input type="time" value="11:30" id="starttime"></label>
+                        <label>AIRCRAFT <select name="aircraft" id="aircraft">
+                                <option value="Paraglider">Paraglider</option>
+                                <option value="Hangglider">Hangglider</option>
+                                <option value="Glider">Glider</option>
+                                <option value="Wingsuit">Wingsuit</option>
+                                <option value="Spectator">Spectator</option>
+                            </select></label>
+                        <label>TASK DESCRIPTION <textarea id="description" name="w3review" rows="3">
 Add a short discription of the task, airspaces
-            </textarea><br>
-            <br>WEATHER: <br>
-                <textarea id="wdescription" rows="4" cols="55">
+</textarea></label>
+                        <label>WEATHER <textarea id="wdescription" rows="3">
 Add a short discription of the weather conditions - will be shown in pre flight briefing
-                </textarea><br><br>
-                <br>
-                </h3>
-
-
-
-
-
-
-
-                <h1 style="background-color: #f07cff;">THERMALS<br></h1>
-                <h3>DIAMETER</h3>
-                    <input type="text" value="200" id="tdiam" size="5">
-                <div class="row">
-                    <div class="column" id="cCLIMB VS ALTITUDE">
-                        <mc-bezier name="CLIMB VS ALTITUDE" id="CLIMB VS ALTITUDE" xaxis="ALT m" yaxis="CLIMB m/s"
-                            xmin="0" ymin="0" xmax="4000" ymax="6" p0x="0" p0y="300" p1x="44" p1y="272" p2x="121"
-                            p2y="177" p3x="154" p3y="211" p4x="212" p4y="311" p5x="317" p5y="80" p6x="400"
-                            p6y="297"></mc-bezier>
+</textarea></label>
                     </div>
-                    <div class="column" id="cCLIMB VS TIME">
-                        <mc-bezier name="CLIMB VS TIME" id="CLIMB VS TIME" xaxis="TIME" yaxis="MULTI %" xmin="8"
-                            ymin="0" xmax="20" ymax="100" p0x="0" p0y="300" p1x="86" p1y="289" p2x="83" p2y="101"
-                            p3x="200" p3y="100" p4x="317" p4y="100" p5x="353" p5y="228" p6x="400" p6y="300"></mc-bezier>
+                    <input id="clickMe" type="button" value="SAVE TASK" onclick="savetask();" />
+                </div>
+            </div>
+
+            <div id="editor" class="editonly">
+                <div class="bezgroup" style="order: 1;">
+                    <div class="bezhead" style="background-color: #f07cff;"><b>THERMALS</b>
+                        <label>DIAMETER <input type="text" value="200" id="tdiam" size="5"></label>
+                    </div>
+                    <div class="bezrow">
+                        <div class="bezcell" id="cCLIMB VS ALTITUDE">
+                            <mc-bezier name="CLIMB VS ALTITUDE" id="CLIMB VS ALTITUDE" xaxis="ALT m" yaxis="CLIMB m/s"
+                                xmin="0" ymin="0" xmax="4000" ymax="6" p0x="0" p0y="300" p1x="44" p1y="272" p2x="121"
+                                p2y="177" p3x="154" p3y="211" p4x="212" p4y="311" p5x="317" p5y="80" p6x="400"
+                                p6y="297"></mc-bezier>
+                        </div>
+                        <div class="bezcell" id="cCLIMB VS TIME">
+                            <mc-bezier name="CLIMB VS TIME" id="CLIMB VS TIME" xaxis="TIME" yaxis="MULTI %" xmin="8"
+                                ymin="0" xmax="20" ymax="100" p0x="0" p0y="300" p1x="86" p1y="289" p2x="83" p2y="101"
+                                p3x="200" p3y="100" p4x="317" p4y="100" p5x="353" p5y="228" p6x="400" p6y="300"></mc-bezier>
+                        </div>
                     </div>
                 </div>
-                <br>
-                <h1 style="background-color: #4aff74;">METEO WIND</h1><br>
-                <h3>WIND DIRECTION
-                    <select name="winddir" id="wdir">
-                        <option value="N">N</option>
-                        <option value="O">O</option>
-                        <option value="S">S</option>
-                        <option value="W">W</option>
-                    </select>
-                </h3>
-                <br>
-                <div class="row">
-                    <div class="column" id="cWIND VS ALTITUDE">
-                        <mc-bezier name="WIND VS ALTITUDE" id="WIND VS ALTITUDE" xaxis="ALT m" yaxis="WIND km/h"
-                            xmin="0" ymin="0" xmax="4000" ymax="60" p0x="0" p0y="298" p1x="110" p1y="285" p2x="105"
-                            p2y="236" p3x="214" p3y="227" p4x="324" p4y="218" p5x="365" p5y="173" p6x="400"
-                            p6y="159"></mc-bezier>
+                <div class="bezgroup">
+                    <div class="bezhead" style="background-color: #4aff74;"><b>METEO WIND</b>
+                        <label>DIRECTION <select name="winddir" id="wdir">
+                                <option value="N">N</option>
+                                <option value="O">O</option>
+                                <option value="S">S</option>
+                                <option value="W">W</option>
+                            </select></label>
+                        <label>TURBULENCE <input type="text" value="2.0" id="turb" size="3"></label>
                     </div>
-                    <div class="column" id="cWIND VS TIME">
-                        <mc-bezier name="WIND VS TIME" id="WIND VS TIME" xaxis="TIME" yaxis="MULTI %" xmin="8" ymin="0"
-                            xmax="20" ymax="100" p0x="0" p0y="106" p1x="56" p1y="139" p2x="131" p2y="143" p3x="195"
-                            p3y="136" p4x="258" p4y="128" p5x="326" p5y="191" p6x="400" p6y="172"></mc-bezier>
-                    </div>
-                </div><br>
-                <h1 style="background-color: #4a9eff;">VALLEY WIND</h1><br>
-                <div class="row">
-                    <div class="column" id="cVALLEYWIND VS ALTITUDE">
-                        <mc-bezier name="VALLEYWIND VS ALTITUDE" id="VALLEYWIND VS ALTITUDE" xaxis="ALT m (AGL)"
-                            yaxis="WIND km/h" xmin="0" ymin="0" xmax="1000" ymax="40" p0x="0" p0y="169" p1x="58"
-                            p1y="170" p2x="71" p2y="222" p3x="125" p3y="225" p4x="266" p4y="235" p5x="124" p5y="300"
-                            p6x="400" p6y="301"></mc-bezier>
-                    </div>
-                    <div class="column" id="cVALLEYWIND VS TIME">
-                        <mc-bezier name="VALLEYWIND VS TIME" id="VALLEYWIND VS TIME" xaxis="TIME" yaxis="MULTI %"
-                            xmin="8" ymin="0" xmax="20" ymax="100" p0x="0" p0y="296" p1x="129" p1y="281" p2x="148"
-                            p2y="113" p3x="257" p3y="104" p4x="367" p4y="95" p5x="326" p5y="191" p6x="400"
-                            p6y="228"></mc-bezier>
+                    <div class="bezrow">
+                        <div class="bezcell" id="cWIND VS ALTITUDE">
+                            <mc-bezier name="WIND VS ALTITUDE" id="WIND VS ALTITUDE" xaxis="ALT m" yaxis="WIND km/h"
+                                xmin="0" ymin="0" xmax="4000" ymax="60" p0x="0" p0y="298" p1x="110" p1y="285" p2x="105"
+                                p2y="236" p3x="214" p3y="227" p4x="324" p4y="218" p5x="365" p5y="173" p6x="400"
+                                p6y="159"></mc-bezier>
+                        </div>
+                        <div class="bezcell" id="cWIND VS TIME">
+                            <mc-bezier name="WIND VS TIME" id="WIND VS TIME" xaxis="TIME" yaxis="MULTI %" xmin="8" ymin="0"
+                                xmax="20" ymax="100" p0x="0" p0y="106" p1x="56" p1y="139" p2x="131" p2y="143" p3x="195"
+                                p3y="136" p4x="258" p4y="128" p5x="326" p5y="191" p6x="400" p6y="172"></mc-bezier>
+                        </div>
                     </div>
                 </div>
-                <h1 style="background-color: #4a9eff;">CLOUDS</h1><br>
-                <h3>CLOUDBASE (m)</h3>
-                <input type="number" value="2500" step="1" id="cloudbase" style="width: 6em;">
-                <h3>CLOUDTOPS (m)</h3>
-                <input type="number" value="4000" step="1" id="cloudtops" style="width: 6em;">
-                <br><br>
-                <div class="row">
-                    <div class="column" id="cCLOUDCOVER VS TIME">
-                        <mc-bezier name="CLOUDCOVER VS TIME" id="CLOUDCOVER VS TIME" xaxis="TIME" yaxis="CLOUDS %"
-                            xmin="8" ymin="0" xmax="20" ymax="100" p0x="0" p0y="169" p1x="58" p1y="170" p2x="71"
-                            p2y="222" p3x="125" p3y="225" p4x="266" p4y="235" p5x="124" p5y="300" p6x="400"
-                            p6y="301"></mc-bezier>
+                <div class="bezgroup">
+                    <div class="bezhead" style="background-color: #4a9eff;"><b>VALLEY WIND</b></div>
+                    <div class="bezrow">
+                        <div class="bezcell" id="cVALLEYWIND VS ALTITUDE">
+                            <mc-bezier name="VALLEYWIND VS ALTITUDE" id="VALLEYWIND VS ALTITUDE" xaxis="ALT m (AGL)"
+                                yaxis="WIND km/h" xmin="0" ymin="0" xmax="1000" ymax="40" p0x="0" p0y="169" p1x="58"
+                                p1y="170" p2x="71" p2y="222" p3x="125" p3y="225" p4x="266" p4y="235" p5x="125" p5y="300"
+                                p6x="400" p6y="301"></mc-bezier>
+                        </div>
+                        <div class="bezcell" id="cVALLEYWIND VS TIME">
+                            <mc-bezier name="VALLEYWIND VS TIME" id="VALLEYWIND VS TIME" xaxis="TIME" yaxis="MULTI %"
+                                xmin="8" ymin="0" xmax="20" ymax="100" p0x="0" p0y="296" p1x="129" p1y="281" p2x="148"
+                                p2y="113" p3x="257" p3y="104" p4x="367" p4y="95" p5x="326" p5y="191" p6x="400"
+                                p6y="228"></mc-bezier>
+                        </div>
                     </div>
-                    <div class="column" id="cCLOUDBASE VS TIME">
-                        
-                        <mc-bezier name="CLOUDBASE VS TIME" id="CLOUDBASE VS TIME" xaxis="TIME" yaxis="CLOUDBASE m ASL"
-                            xmin="8" ymin="0" xmax="20" ymax="5000" p0x="0" p0y="296" p1x="129" p1y="281" p2x="148"
-                            p2y="113" p3x="257" p3y="104" p4x="367" p4y="95" p5x="326" p5y="191" p6x="400"
-                            p6y="228"></mc-bezier>
-                        
+                </div>
+                <div class="bezgroup" style="order: 2;">
+                    <div class="bezhead" style="background-color: #4a9eff;"><b>CLOUDS</b>
+                        <label>TOPS m <input type="number" value="4000" step="1" id="cloudtops"></label>
+                        <label>FOG <input type="number" value="0" min="0" step="0.01" id="fog"></label>
+                        <label>THRESHOLD <input type="text" value="2.0" id="cltr" size="3"></label>
                     </div>
-                    <br>
-
+                    <div class="bezrow">
+                        <div class="bezcell" id="cCLOUDCOVER VS TIME">
+                            <mc-bezier name="CLOUDCOVER VS TIME" id="CLOUDCOVER VS TIME" xaxis="TIME" yaxis="CLOUDS %"
+                                xmin="8" ymin="0" xmax="20" ymax="100" p0x="0" p0y="169" p1x="58" p1y="170" p2x="71"
+                                p2y="222" p3x="125" p3y="225" p4x="266" p4y="235" p5x="125" p5y="300" p6x="400"
+                                p6y="301"></mc-bezier>
+                        </div>
+                        <div class="bezcell" id="cCLOUDBASE VS TIME">
+                            <mc-bezier name="CLOUDBASE VS TIME" id="CLOUDBASE VS TIME" xaxis="TIME" yaxis="CLOUDBASE m ASL"
+                                xmin="8" ymin="0" xmax="20" ymax="5000" p0x="0" p0y="296" p1x="129" p1y="281" p2x="148"
+                                p2y="113" p3x="257" p3y="104" p4x="367" p4y="95" p5x="326" p5y="191" p6x="400"
+                                p6y="228"></mc-bezier>
+                        </div>
+                    </div>
                 </div>
-                    <h3>CLOUD THRESHOLD</h3>
-                    <input type="text" value="2.0" id="cltr" size="2">
-                    <h3>TURBULENCE</h3>
-                    <input type="text" value="2.0" id="turb" size="2">
-                
-                <br><input id="clickMe" type="button" value="SAVE TASK" onclick="savetask();" />
-                </div>
+            </div>
         </div>
-    </div>
     </div>
 </body>
 
@@ -1893,11 +1952,33 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     var map = L.map('map').setView([lat, lon], 10);
     mapLink =
         '<a href="http://openstreetmap.org">OpenStreetMap</a>';
-    L.tileLayer(
+    var mapTiles = L.tileLayer(
         'http://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; ' + mapLink + ' Contributors',
         maxZoom: 20,
-    }).addTo(map);
+    });
+    // Same picture as in minimap.html; shown by default. In the tile pane, so all lines are drawn above it.
+    var mapPicture = L.imageOverlay('sectorF.png',
+        L.latLngBounds([[47.602916319800066, 10.966327049448035], [45.60982004431531, 13.924564695604257]]),
+        { pane: 'tilePane' }).addTo(map);
+    map.setMaxZoom(20); // the tile layer sets it only while it is shown
+
+    // Toggle (bottom right of the map, only in edit mode): picture <-> OpenStreetMap tiles
+    var mapToggle = L.control({ position: 'bottomright' });
+    mapToggle.onAdd = function () {
+        const button = L.DomUtil.create('input', 'maptoggle');
+        button.type = 'button';
+        button.value = 'OSM';
+        L.DomEvent.disableClickPropagation(button); // the click must not move the marker
+        L.DomEvent.on(button, 'click', function () {
+            const showTiles = !map.hasLayer(mapTiles);
+            map.removeLayer(showTiles ? mapPicture : mapTiles);
+            map.addLayer(showTiles ? mapTiles : mapPicture);
+            button.value = showTiles ? 'PICTURE' : 'OSM'; // what the next click shows
+        });
+        return button;
+    };
+    mapToggle.addTo(map);
 
     // Playable area of the map: takeoff and cylinders must be inside it
     var PLAYABLE_BOUNDS = L.latLngBounds([47.5445, 12.3573], [46.7686, 13.9495]); // top left, bottom right
@@ -1914,6 +1995,12 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     var target = L.latLng(lat, lon);
     var TMarker = L.marker(target).addTo(map);
     map.on('click', function (e) {
+        if (cylinderDragged) {
+            return; // end of a drag, not a click
+        }
+        if (!cylinderPressed) {
+            selectCylinder(-1); // clicked beside the cylinders
+        }
         if (!insidePlayableArea(e.latlng)) {
             target = e.latlng; // SET START / ADD CYLINDER refuse it until a point inside is clicked
             TMarker.setLatLng(e.latlng);
@@ -1938,23 +2025,6 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         style: { color: "#00ff00", fillOpacity: 0.0, stroke: "black", strokewidth: 1 }
 
     },).addTo(map);
-
-
-
-    L.geoJSON(grid["features"], {
-        onEachFeature: function (feature, layer) {
-            layer.bindTooltip(feature.name);
-        },
-        style: function (feature) {
-            switch (feature.stl) {
-                case 0: return { color: "#ff00ff", fillOpacity: 0.0, opacity: 0.2, strokewidth: 1 };
-                case 1: return { color: "#0000ff", fillOpacity: 0.0, opacity: 0.2, strokewidth: 1 };
-            }
-
-        }
-    }).addTo(map);
-
-
 
     const fileSelector = document.getElementById('file-selector');
     fileSelector.addEventListener('change', (event) => {
@@ -2005,16 +2075,6 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             */
     });
 
-    var imageUrl = 'sectorF.png';
-    var errorOverlayUrl = 'https://cdn-icons-png.flaticon.com/512/110/110686.png';
-    var latLngBounds = L.latLngBounds([[47.602916319800066, 10.966327049448035], [45.60982004431531, 13.924564695604257]]);
-    /*
-        var imageOverlay = L.imageOverlay(imageUrl, latLngBounds, {
-            opacity: 1,
-            errorOverlayUrl: errorOverlayUrl,
-            interactive: true
-        }).addTo(map);
-    */
     var style1 = {
         strokewidth: 1,
         opacity: 1,
@@ -2113,6 +2173,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     function loadtask() {
         d = document.getElementById("tasklist").value;
         document.getElementById("taskcreator").style.visibility = "visible";
+        document.getElementById("taskpanel").classList.add("open");
+        reloadmap();
         console.log(d);
         var out = { "name": d }
         ue4("loadtask", out);
@@ -2279,13 +2341,46 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         return outstring;
     }
 
-    var cycounter = 0;
-    var cylinders = [];
-    var cylabels = [];
-    var lines = [];
-    var thisline = [];
-    var taskCylinder = [];
-    var totaldist = 0;
+    var cylinders = [];    // circles on the map
+    var cylabels = [];     // START, 1, 2, ... at their centres
+    var taskCylinder = []; // the same cylinders as saved in the task: lat, lon, rad, dist (metres from the previous one)
+    var taskLine = L.layerGroup().addTo(map); // lines, arrows and distances
+    var selectedCylinder = -1;   // index of the cylinder the RADIUS field changes, -1: none
+    var cylinderPressed = false; // true until the click that follows pressing a cylinder has passed
+    var cylinderDragged = false; // true until the click that ends a drag has passed
+
+    function isEditing() {
+        return document.getElementById("taskcreator").classList.contains("editing");
+    }
+
+    function selectCylinder(i) {
+        selectedCylinder = i;
+        cylinders.forEach(function (circle, k) {
+            const color = k === i ? "#ff6a00" : "#0000ff";
+            circle.setStyle({ color: color, fillColor: color });
+            cylabels[k].getElement().classList.toggle("selected", k === i);
+        });
+        if (i >= 0) {
+            document.getElementById("radius").value = taskCylinder[i]["rad"];
+        }
+    }
+
+    // RADIUS field: changes the selected cylinder while typing; without a selection it is for the next new one
+    function radiusTyped() {
+        const rad = parseInt(document.getElementById("radius").value);
+        if (selectedCylinder >= 0 && rad > 0) {
+            taskCylinder[selectedCylinder]["rad"] = rad;
+            cylinders[selectedCylinder].setRadius(rad);
+            updateTaskLine(); // the arrow is at the edge
+        }
+    }
+
+    // Leaving the field: replace an empty or invalid value
+    function radiusDone() {
+        const field = document.getElementById("radius");
+        const rad = parseInt(field.value);
+        field.value = rad > 0 ? rad : selectedCylinder >= 0 ? taskCylinder[selectedCylinder]["rad"] : 500;
+    }
 
     function userMakeCylinder() {
         let r = document.getElementById("radius").value;
@@ -2293,72 +2388,106 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             showOutsidePlayableArea();
             return;
         }
-
-        var taskcoords = target;
-        makeCylinder(taskcoords, r, cycounter)
-        cycounter++;
+        makeCylinder(target, r);
     }
-    
-    function makeCylinder(taskcoords, radius, i) {
 
-
-
-        //for (let i = 0; i < tasks["tasks"][0]["cylinder"].length; i++) {
-
-        var cylinder = new L.circle(taskcoords, parseInt(radius));
-        thisline.push(taskcoords);
-        cylinders.push(cylinder);
-        var style = { fillColor: "#0000ff", fillOpacity: 0.2, color: "#0000FF" };
-        cylinder.setStyle(style)
-        cylinder.addTo(map);
-        var dist = 0;
-        
-        
-        var ttext = "START";
-        console.log(i)
-        if (i > 0) {
-            ttext = i;
-            //console.log(cycounter);
-            var pointA = [thisline[i]["lat"], thisline[i]["lng"]];
-            var pointB = [thisline[i - 1]["lat"], thisline[i - 1]["lng"]];
-            var pointList = [pointA, pointB];
-            dist = L.latLng(thisline[i]["lat"], thisline[i]["lng"]).distanceTo(L.latLng(thisline[i-1]["lat"], thisline[i-1]["lng"]));
-            totaldist = totaldist + dist;
-            var tline = L.polyline(pointList).addTo(map);
-            lines.push(tline);
-            document.getElementById("tdistance").innerHTML = (totaldist/1000).toFixed(1) +" KM"; //
-        }
-
-        console.log(totaldist);
-        var tcy = { "lat": taskcoords["lat"], "lon": taskcoords["lng"], "rad": parseInt(radius), "dist":Math.floor(dist) }
-        taskCylinder.push(tcy);
-        var myIcon = L.divIcon({ className: 'my-div-icon', html: ttext });
-        // you can set .my-div-icon styles in CSS
-        var thislabel = L.marker(taskcoords, { icon: myIcon }).addTo(map);
-        cylabels.push(thislabel);
-
-
-
+    function makeCylinder(pos, radius) {
+        const i = taskCylinder.length;
+        const rad = parseInt(radius);
+        const circle = L.circle(pos, { radius: rad, fillColor: "#0000ff", fillOpacity: 0.2, color: "#0000FF", className: "tccylinder" }).addTo(map);
+        const label = L.marker(pos, {
+            icon: L.divIcon({ className: 'my-div-icon', html: "<span>" + (i > 0 ? i : "START") + "</span>" }),
+            zIndexOffset: 1000 // above the takeoff and click markers, so it can always be grabbed
+        }).addTo(map);
+        circle.on("mousedown", function (e) { startCylinderDrag(i, e); });
+        label.on("mousedown", function (e) { startCylinderDrag(i, e); });
+        cylinders.push(circle);
+        cylabels.push(label);
+        taskCylinder.push({ "lat": pos["lat"], "lon": pos["lng"], "rad": rad, "dist": 0 });
+        updateTaskLine();
     }
+
     function deleteCylinders() {
-        for (var i = 0; i < cylinders.length; i++) {
-            cylinders[i].remove();
-            cylabels[i].remove();
-
-        };
-
-        for (var i = 0; i < lines.length; i++) {
-            lines[i].remove();
-
-        };
-        lines = [];
-        thisline = [];
-        taskCylinder = [];
-        cycounter = 0;
-        totaldist = 0;
+        cylinders.concat(cylabels).forEach(function (layer) { layer.remove(); });
         cylinders = [];
         cylabels = [];
+        taskCylinder = [];
+        selectedCylinder = -1;
+        updateTaskLine();
     }
+
+    // Edit mode: drag a cylinder by its area or its label
+    function startCylinderDrag(i, e) {
+        if (!isEditing() || e.originalEvent.button !== 0) {
+            return;
+        }
+        cylinderPressed = true;
+        selectCylinder(i);
+        const grabbed = e.latlng, lat = taskCylinder[i]["lat"], lon = taskCylinder[i]["lon"];
+        map.dragging.disable(); // the map must stay where it is
+        L.DomEvent.preventDefault(e.originalEvent);
+
+        const move = function (ev) {
+            const mouse = map.mouseEventToLatLng(ev);
+            const b = PLAYABLE_BOUNDS; // stop at the red rectangle
+            const pos = L.latLng(
+                Math.max(b.getSouth(), Math.min(b.getNorth(), lat + mouse.lat - grabbed.lat)),
+                Math.max(b.getWest(), Math.min(b.getEast(), lon + mouse.lng - grabbed.lng)));
+            cylinderDragged = true;
+            taskCylinder[i]["lat"] = pos.lat;
+            taskCylinder[i]["lon"] = pos.lng;
+            cylinders[i].setLatLng(pos);
+            cylabels[i].setLatLng(pos);
+            updateTaskLine();
+        };
+        const up = function () {
+            document.removeEventListener("mousemove", move);
+            document.removeEventListener("mouseup", up);
+            map.dragging.enable();
+            setTimeout(function () { cylinderPressed = cylinderDragged = false; }, 0); // after the click that follows mouseup
+        };
+        document.addEventListener("mousemove", move); // also outside the map
+        document.addEventListener("mouseup", up);
+    }
+
+    // Distances, total and everything drawn between the cylinders
+    function updateTaskLine() {
+        let total = 0;
+        taskLine.clearLayers();
+        for (let i = 1; i < taskCylinder.length; i++) {
+            const from = L.latLng(taskCylinder[i - 1]["lat"], taskCylinder[i - 1]["lon"]);
+            const to = L.latLng(taskCylinder[i]["lat"], taskCylinder[i]["lon"]);
+            const dist = from.distanceTo(to);
+            total += dist;
+            taskCylinder[i]["dist"] = Math.floor(dist);
+            L.polyline([from, to], { interactive: false }).addTo(taskLine);
+            addLegMarks(from, to, dist, taskCylinder[i]["rad"]);
+        }
+        document.getElementById("tdistance").innerHTML = taskCylinder.length > 1 ? (total / 1000).toFixed(1) + " KM" : "";
+    }
+
+    // Arrow at the edge of the next cylinder and the distance beside the middle of the leg.
+    // The distance is right of the flight direction: an out-and-return shows both of its labels.
+    function addLegMarks(from, to, dist, rad) {
+        const a = map.latLngToLayerPoint(from), b = map.latLngToLayerPoint(to);
+        const length = a.distanceTo(b);
+        if (length < 1) {
+            return; // same place
+        }
+        const dir = b.subtract(a).divideBy(length);
+        const back = Math.min(length / 2, Math.max(20, rad / dist * length + 8)); // tip at the edge, but clear of the label
+        const mark = function (point, html) {
+            L.marker(map.layerPointToLatLng(point), {
+                icon: L.divIcon({ className: "tcleg", html: html, iconSize: [0, 0] }), interactive: false, keyboard: false
+            }).addTo(taskLine);
+        };
+        const angle = Math.atan2(dir.y, dir.x) * 180 / Math.PI;
+        mark(b.subtract(dir.multiplyBy(back)),
+            '<svg width="16" height="16" style="transform: rotate(' + angle.toFixed(1) + 'deg)"><path d="M0 1 L16 8 L0 15 L4 8 Z"/></svg>');
+        const side = Math.abs(dir.y) * 27 + Math.abs(dir.x) * 9 + 5; // half the label size in that direction
+        mark(a.add(b).divideBy(2).add(L.point(-dir.y, dir.x).multiplyBy(side)), "<span>" + (dist / 1000).toFixed(1) + " km</span>");
+    }
+    map.on("zoomend", updateTaskLine); // arrows and labels are placed in pixels
 
     function setStart() {
         if (!insidePlayableArea(target)) {
@@ -2367,12 +2496,21 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         }
         takeoff.setLatLng(target);
     }
+    // small links that show / hide a field: IGC file picker, tracks dropdown
+    function toggleField(id) {
+        const field = document.getElementById(id);
+        field.style.display = field.style.display === "none" ? "block" : "none";
+        reloadmap(); // the map gets shorter / taller
+    }
+
+    // EDIT opens the editor over the whole window, CLOSE EDITOR goes back to the small panel
     function setEdit() {
-         
-        document.getElementById("editor").style.display = "block";
-        document.getElementById("taskcreator").style.overflow = "scroll";
-        //document.getElementById("taskcreator").style.width = "60%";
-        
+        const editing = document.getElementById("taskcreator").classList.toggle("editing");
+        document.getElementById("edit").value = editing ? "CLOSE EDITOR" : "EDIT";
+        document.getElementById("task").style.display = editing ? "none" : "block";
+        document.getElementById("taskpanel").classList.toggle("editing", editing);
+        selectCylinder(-1);
+        placeSetupPanel(); // also redraws the map and the curves in their new size
     }
 
     function timestringtoInt(instring) {
@@ -2383,6 +2521,9 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     }
 
     function savetask() {
+        // no underscores in task names; the field shows the saved name, so FLY uses the same one
+        const nameField = document.getElementById("taskname");
+        nameField.value = nameField.value.replace(/_/g, "-");
         var task = outputJson();
         console.log(task)
         ue4("saveTask", task);
@@ -2457,8 +2598,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         let cltr = document.getElementById("cltr").value;
         let turb = document.getElementById("turb").value;
         let tdiam = document.getElementById("tdiam").value;
-        let cloudbase = parseInt(document.getElementById("cloudbase").value, 10);
         let cloudtops = parseInt(document.getElementById("cloudtops").value, 10);
+        let fog = parseFloat(document.getElementById("fog").value);
         //console.log(wdir);
         let description = document.getElementById("description").value;
         let wdescription = document.getElementById("wdescription").value;
@@ -2471,7 +2612,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         const collection = document.getElementsByTagName("mc-bezier");
 
         console.log(taskCylinder[0])
-        var outjson = { "name": name, "description": description, "wdescription": wdescription, "creator": creator, "time": timestringtoInt(ttime + ":00"), "aircraft": aircraft, "winddir": wdir, "tofflat": takeoff.getLatLng()["lat"], "tofflon": takeoff.getLatLng()["lng"], "cylinder": taskCylinder, "beziers": [], "cloudtresh":cltr ,"turbulence": turb,"tdiam":tdiam, "cloudbase": isFinite(cloudbase) ? cloudbase : 2500, "cloudtops": isFinite(cloudtops) ? cloudtops : 4000, "track": track}
+        var outjson = { "name": name, "description": description, "wdescription": wdescription, "creator": creator, "time": timestringtoInt(ttime + ":00"), "aircraft": aircraft, "winddir": wdir, "tofflat": takeoff.getLatLng()["lat"], "tofflon": takeoff.getLatLng()["lng"], "cylinder": taskCylinder, "beziers": [], "cloudtresh":cltr ,"turbulence": turb,"tdiam":tdiam, "cloudtops": isFinite(cloudtops) ? cloudtops : 4000, "fog": isFinite(fog) ? fog : 0, "track": track}
         // Only the parameters of the task's aircraft (Spectator: none)
         const acKey = { Wingsuit: "ws", Glider: "sp", Hangglider: "hg" }[aircraft];
         // under one key, "parameters"; Unreal picks the struct by "aircraft"
@@ -2731,7 +2872,34 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     //                 of that aircraft. data: {"textures": ["name", ...]} or a plain array (JSON string or object).
     // Page -> Unreal: ue4("getPGtextures" / "getWStextures" / "getSPtextures" / "getHGtextures", {}) when a panel opens.
     // The choice is sent as "TextureName" in the aircraft's params; "" = default texture.
+    // The preview below the dropdown loads the image from presets/<aircraft>/tex/ next to this page.
+    const TEX_FOLDERS = { pgTexture: "paraglider", ws_Texture: "wingsuit", sp_Texture: "glider", hg_Texture: "hangglider" };
     var pgTextureNames = [];
+
+    function texPreview(select) {
+        let img = select.nextElementSibling;
+        if (!img || img.className !== "texpreview") {
+            img = document.createElement("img");
+            img.className = "texpreview";
+            img.alt = "";
+            img.onload = function () { this.style.display = "block"; };
+            img.onerror = function () { this.style.display = "none"; }; // no such file: no preview
+            select.parentNode.insertBefore(img, select.nextSibling);
+            select.addEventListener("change", function () { texPreview(select); });
+        }
+        const name = select.value;
+        if (!name) {
+            img.style.display = "none"; // default texture
+            img.removeAttribute("src");
+            return;
+        }
+        const file = /\.(png|jpe?g|bmp)$/i.test(name) ? name : name + ".png";
+        const src = "presets/" + TEX_FOLDERS[select.id] + "/tex/" + encodeURIComponent(file);
+        if (img.getAttribute("src") !== src) {
+            img.style.display = "none";
+            img.src = src;
+        }
+    }
 
     function texParseList(data) {
         const x = pgParseUe(data);
@@ -2756,6 +2924,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             select.appendChild(o);
         }
         select.value = selected || "";
+        texPreview(select);
     }
 
     ue.interface.pgtextures = function (data) {
@@ -3015,7 +3184,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         "valleywind": false, "wind": true, "windcount": 200, "buildings": true, "instmesh": true,
         "instmeshcollision": true, "labelsPeaks": true, "labelsPlayers": true, "tracksPlayers": false,
         "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": true, "graphics": "medium",
-        "ranking": true, "taskcylinder": true,
+        "ranking": true, "taskcylinder": true, "customcolor": "9999",
         "volumeVario": 1, "volumeWind": 1, "volumeMusic": 1,
         "server": "https://cloudbase.lab.lbi-netmed.com/",
         "commandslow": ["sg.ShadowQuality 0", "sg.AntiAliasingQuality 0", "r.MaterialQualityLevel 0", "grass.Enable 0"],
@@ -3039,6 +3208,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ["tracksPlayers", "bool"],
         ["ranking", "bool"],
         ["taskcylinder", "bool"],
+        ["customcolor", "colors"],
         ["server", "text"],
         ["graphics", "select"],
         ["commandslow", "commands"],
@@ -3049,11 +3219,63 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         ["volumeWind", "volume"],
         ["volumeMusic", "volume"]
     ];
+    // Custom colors: 4 dropdowns, sent as one string of 4 digits (0-9), e.g. "customcolor": "0532".
+    // 0-7 = color circle in steps of 45 degrees, 8 = black, 9 = white (default)
+    const CUSTOM_COLORS = [["RED", "#ff0000"], ["AMBER", "#ffbf00"], ["LIME", "#80ff00"], ["GREEN", "#00ff40"], ["CYAN", "#00ffff"],
+        ["BLUE", "#0040ff"], ["VIOLET", "#8000ff"], ["PINK", "#ff00bf"], ["BLACK", "#000000"], ["WHITE", "#ffffff"]];
+    const CUSTOM_COLOR_COUNT = 4;
+
+    function getCustomColor() {
+        let code = "";
+        for (let i = 0; i < CUSTOM_COLOR_COUNT; i++) { code += document.getElementById("set_customcolor" + i).value; }
+        return code;
+    }
+
+    function setCustomColor(code) {
+        code = String(code);
+        if (!/^[0-9]{4}$/.test(code)) { code = SETTINGS_DEFAULTS.customcolor; }
+        for (let i = 0; i < CUSTOM_COLOR_COUNT; i++) {
+            const select = document.getElementById("set_customcolor" + i);
+            if (select.options.length === 0) {
+                CUSTOM_COLORS.forEach(function (c, n) {
+                    const o = document.createElement("option");
+                    o.value = String(n);
+                    o.innerText = n + " " + c[0];
+                    o.style.backgroundColor = c[1];
+                    o.style.color = customColorText(n);
+                    select.appendChild(o);
+                });
+            }
+            select.value = code[i];
+        }
+        showCustomColor();
+    }
+
+    function customColorText(n) { return [0, 5, 6, 8].indexOf(n) >= 0 ? "#ffffff" : "#000000"; }
+
+    // The closed dropdowns show the chosen color
+    function showCustomColor() {
+        for (let i = 0; i < CUSTOM_COLOR_COUNT; i++) {
+            const select = document.getElementById("set_customcolor" + i);
+            const n = parseInt(select.value, 10);
+            select.style.backgroundColor = CUSTOM_COLORS[n][1];
+            select.style.color = customColorText(n);
+        }
+        document.getElementById("set_customcolorCode").innerText = getCustomColor();
+    }
+
+    // Acts immediately, without APPLY / SAVE: ue4("customcolor", { "customcolor": "0532" })
+    function customColorChanged() {
+        showCustomColor();
+        ue4("customcolor", { "customcolor": getCustomColor() });
+        settingsChanged();
+    }
     const SETTINGS_STORAGE_KEY = "cloudbase.settings";
 
     function getSettings() {
         const s = {};
         for (const [key, kind] of SETTINGS_FIELDS) {
+            if (kind === "colors") { s[key] = getCustomColor(); continue; }
             const e = document.getElementById("set_" + key);
             if (kind === "bool") {
                 s[key] = e.checked;
@@ -3075,6 +3297,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     function setSettings(s) {
         s = Object.assign({}, SETTINGS_DEFAULTS, s || {});
         for (const [key, kind] of SETTINGS_FIELDS) {
+            if (kind === "colors") { setCustomColor(s[key]); continue; }
             const e = document.getElementById("set_" + key);
             const v = s[key];
             if (kind === "bool") {
@@ -3169,6 +3392,38 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         setTimeout(function () { ue4("getSettings", {}); }, 500);
     });
 
+    // Page -> Unreal: ue4("typingOn" / "typingOff", {}) when a text field gets / loses the focus, so the
+    // game ignores its hotkeys (M = menu) while the player types. static/typing.js has the same code.
+    (function () {
+        const NO_TEXT = ["button", "submit", "reset", "checkbox", "radio", "range", "file", "color", "image"];
+        let typing = null;
+
+        function isTextField(el) {
+            return !!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && NO_TEXT.indexOf(el.type) < 0));
+        }
+
+        function setTyping(on) {
+            if (on !== typing && typeof ue4 === "function") {
+                typing = on;
+                ue4(on ? "typingOn" : "typingOff", {});
+            }
+        }
+
+        document.addEventListener("focusin", function (e) { setTyping(isTextField(e.target)); });
+        document.addEventListener("focusout", function (e) {
+            if (!isTextField(e.relatedTarget)) { setTyping(false); }
+        });
+        // Map and curves keep the focus in the field when they are clicked: leave it here
+        document.addEventListener("mousedown", function (e) {
+            const field = document.activeElement;
+            if (isTextField(field) && !field.contains(e.target)) { field.blur(); }
+        }, true);
+        // A new page starts clean, whatever the last one sent
+        window.addEventListener("load", function () {
+            setTimeout(function () { typing = null; setTyping(isTextField(document.activeElement)); }, 600);
+        });
+    })();
+
     // Opening an aircraft panel closes the settings (and the other way round)
     (function initSettings() {
         const pgToggle = togglePgSetup;
@@ -3205,12 +3460,21 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         setupRefreshHeaders(false);
     }
 
+    // Editor and setup panel both open: side by side (class "setupediting")
+    function placeSetupPanel() {
+        const open = document.getElementById("setupPanel").style.display === "flex";
+        document.body.classList.toggle("setupediting", open && isEditing());
+        reloadmap(); // map and curves have a new size
+        redrawCurves();
+    }
+
     function toggleSetupPanel() {
         const box = document.getElementById("setupPanel");
         box.style.display = box.style.display === "flex" ? "none" : "flex";
         if (box.style.display === "flex") {
             setupFilterSections();
         }
+        placeSetupPanel();
     }
 
     function setupRefreshHeaders(scrollToOpen) {
@@ -3286,17 +3550,18 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         document.getElementById("creator").value = data["creator"];
         document.getElementById("description").value = data["description"];
         document.getElementById("discriptionreadonly").innerText = data["description"] ;
-        document.getElementById("wdiscriptionreadonly").innerText = data["wdescription"];
+        document.getElementById("wdescription").value = data["wdescription"] || ""; // older tasks have none
+        document.getElementById("wdiscriptionreadonly").innerText = data["wdescription"] || "";
         
         document.getElementById("aircraft").value = data["aircraft"];
         document.getElementById("starttime").value = inttoTimestring(data["time"]);
         document.getElementById("wdir").value = data["winddir"];
         document.getElementById("cltr").value = data["cloudtresh"];
         document.getElementById("turb").value = data["turbulence"];
-        document.getElementById("tdiam").value = data["tdiam"];
-        // older tasks have no cloudbase / cloudtops: keep the defaults
-        document.getElementById("cloudbase").value = data["cloudbase"] !== undefined ? data["cloudbase"] : 2500;
+        document.getElementById("tdiam").value = data["tdiam"] !== undefined && data["tdiam"] !== "undefined" ? data["tdiam"] : 200;
+        // older tasks have no cloudtops / fog: keep the defaults
         document.getElementById("cloudtops").value = data["cloudtops"] !== undefined ? data["cloudtops"] : 4000;
+        document.getElementById("fog").value = data["fog"] !== undefined ? data["fog"] : 0;
         takeoff.setLatLng({ "lat": data["tofflat"], "lng": data["tofflon"] });
         map.setView(new L.LatLng(data["tofflat"], data["tofflon"]), 12);
         populateTracklist(data["tracks"]);
@@ -3309,6 +3574,9 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             }
 
             let thiscontainer = document.getElementById("c" + data["beziers"][i]["name"]);
+            if (thiscontainer == null) {
+                continue; // curve this page does not have
+            }
 
             let thisbezier = document.createElement('mc-bezier');
             //console.log(data["beziers"][i]["name"]);
@@ -3323,10 +3591,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
         }
         deleteCylinders();
 
-        var count = 0;
         for (var x = 0; x < data["cylinder"].length; x++) {
-            makeCylinder({ "lat": data["cylinder"][x]["lat"], "lng": data["cylinder"][x]["lon"] }, data["cylinder"][x]["rad"], count);
-            count++;
+            makeCylinder({ "lat": data["cylinder"][x]["lat"], "lng": data["cylinder"][x]["lon"] }, data["cylinder"][x]["rad"]);
         }
 
 

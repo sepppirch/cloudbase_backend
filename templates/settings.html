@@ -1,3 +1,8 @@
+<style>
+    .colorpicks { display: grid; grid-template-columns: 1fr 1fr; grid-gap: 6px 10px; }
+    .colorpicks label { font-size: 12px; }
+    .colorpicks select { display: block; box-sizing: border-box; width: 100%; font-size: 16px; }
+</style>
 {# Settings panel, copied from the task creator (UI/taskcreator.html): same fields and same messages to
    Unreal, so change both. Include it after ue4 is defined. Needs a button with id "settingsButton". #}
 <div id="settingssetup" class="acsetup panel">
@@ -73,6 +78,16 @@
         <div class="pglabel"><label><input type="checkbox" id="set_taskcylinder" onchange="settingsChanged()"> TASK CYLINDER</label></div>
         <div class="pghint">taskcylinder</div>
     </div>
+    <div class="pgsection">CUSTOM COLORS</div>
+    <div class="pgrow">
+        <div class="colorpicks">
+            <label>COLOR 1<select id="set_customcolor0" onchange="customColorChanged()"></select></label>
+            <label>COLOR 2<select id="set_customcolor1" onchange="customColorChanged()"></select></label>
+            <label>COLOR 3<select id="set_customcolor2" onchange="customColorChanged()"></select></label>
+            <label>COLOR 4<select id="set_customcolor3" onchange="customColorChanged()"></select></label>
+        </div>
+        <div class="pghint">Color code: <b id="set_customcolorCode"></b></div>
+    </div>
     <div class="pgsection">VR</div>
     <div class="pgrow">
         <input type="button" value="START VR" onclick="startVR();" />
@@ -128,7 +143,7 @@ const SETTINGS_DEFAULTS = {
     "valleywind": false, "wind": true, "windcount": 200, "buildings": true, "instmesh": true,
     "instmeshcollision": true, "labelsPeaks": true, "labelsPlayers": true, "tracksPlayers": false,
     "nigaraClouds": true, "traffic": true, "clouddist": 500000, "vcloud": true, "graphics": "medium",
-    "ranking": true, "taskcylinder": true,
+    "ranking": true, "taskcylinder": true, "customcolor": "9999",
     "volumeVario": 1, "volumeWind": 1, "volumeMusic": 1,
     "server": "https://cloudbase.lab.lbi-netmed.com/",
     "commandslow": ["sg.ShadowQuality 0", "sg.AntiAliasingQuality 0", "r.MaterialQualityLevel 0", "grass.Enable 0"],
@@ -152,6 +167,7 @@ const SETTINGS_FIELDS = [
     ["tracksPlayers", "bool"],
     ["ranking", "bool"],
     ["taskcylinder", "bool"],
+    ["customcolor", "colors"],
     ["server", "text"],
     ["graphics", "select"],
     ["commandslow", "commands"],
@@ -162,11 +178,63 @@ const SETTINGS_FIELDS = [
     ["volumeWind", "volume"],
     ["volumeMusic", "volume"]
 ];
+// Custom colors: 4 dropdowns, sent as one string of 4 digits (0-9), e.g. "customcolor": "0532".
+// 0-7 = color circle in steps of 45 degrees, 8 = black, 9 = white (default)
+const CUSTOM_COLORS = [["RED", "#ff0000"], ["AMBER", "#ffbf00"], ["LIME", "#80ff00"], ["GREEN", "#00ff40"], ["CYAN", "#00ffff"],
+    ["BLUE", "#0040ff"], ["VIOLET", "#8000ff"], ["PINK", "#ff00bf"], ["BLACK", "#000000"], ["WHITE", "#ffffff"]];
+const CUSTOM_COLOR_COUNT = 4;
+
+function getCustomColor() {
+    let code = "";
+    for (let i = 0; i < CUSTOM_COLOR_COUNT; i++) { code += document.getElementById("set_customcolor" + i).value; }
+    return code;
+}
+
+function setCustomColor(code) {
+    code = String(code);
+    if (!/^[0-9]{4}$/.test(code)) { code = SETTINGS_DEFAULTS.customcolor; }
+    for (let i = 0; i < CUSTOM_COLOR_COUNT; i++) {
+        const select = document.getElementById("set_customcolor" + i);
+        if (select.options.length === 0) {
+            CUSTOM_COLORS.forEach(function (c, n) {
+                const o = document.createElement("option");
+                o.value = String(n);
+                o.innerText = n + " " + c[0];
+                o.style.backgroundColor = c[1];
+                o.style.color = customColorText(n);
+                select.appendChild(o);
+            });
+        }
+        select.value = code[i];
+    }
+    showCustomColor();
+}
+
+function customColorText(n) { return [0, 5, 6, 8].indexOf(n) >= 0 ? "#ffffff" : "#000000"; }
+
+// The closed dropdowns show the chosen color
+function showCustomColor() {
+    for (let i = 0; i < CUSTOM_COLOR_COUNT; i++) {
+        const select = document.getElementById("set_customcolor" + i);
+        const n = parseInt(select.value, 10);
+        select.style.backgroundColor = CUSTOM_COLORS[n][1];
+        select.style.color = customColorText(n);
+    }
+    document.getElementById("set_customcolorCode").innerText = getCustomColor();
+}
+
+// Acts immediately, without APPLY / SAVE: ue4("customcolor", { "customcolor": "0532" })
+function customColorChanged() {
+    showCustomColor();
+    ue4("customcolor", { "customcolor": getCustomColor() });
+    settingsChanged();
+}
 const SETTINGS_STORAGE_KEY = "cloudbase.settings";
 
 function getSettings() {
     const s = {};
     for (const [key, kind] of SETTINGS_FIELDS) {
+        if (kind === "colors") { s[key] = getCustomColor(); continue; }
         const e = document.getElementById("set_" + key);
         if (kind === "bool") {
             s[key] = e.checked;
@@ -188,6 +256,7 @@ function getSettings() {
 function setSettings(s) {
     s = Object.assign({}, SETTINGS_DEFAULTS, s || {});
     for (const [key, kind] of SETTINGS_FIELDS) {
+        if (kind === "colors") { setCustomColor(s[key]); continue; }
         const e = document.getElementById("set_" + key);
         const v = s[key];
         if (kind === "bool") {
@@ -252,6 +321,8 @@ function toggleSettings() {
     const open = panel.style.display !== "block";
     panel.style.display = open ? "block" : "none";
     document.getElementById("settingsButton").classList.toggle("active", open);
+    document.body.classList.toggle("settingsopen", open); // the page makes room for the panel
+    window.dispatchEvent(new Event("resize")); // the map adapts to its new width
     if (open) {
         ue4("getSettings", {}); // Unreal answers with ue.interface.settings
     }

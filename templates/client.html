@@ -20,14 +20,24 @@
     }
 
     #map {
-      height: 30vh;
+      height: 45vh;
+      max-height: 400px;
       width: 100%;
     }
+
+    #map .maptoggle {
+      font-size: 14px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
     .topbar {
       display: flex;
       flex-wrap: wrap;
       margin: 8px 8px 0 8px;
     }
+
+    #setFly { margin-right: 40px; }
 
     .topbar .spacer {
       flex: 1;
@@ -41,6 +51,11 @@
       margin-top: 5px;
       font-size: 0.9em;
     }
+
+    /* pilot name and connection on one line */
+    #pilotBox { display: flex; align-items: center; padding: 5px 10px; }
+    #flag { margin-right: 6px; }
+    #pilotBox #status { margin: 0 0 0 auto; }
 
     #status.connected {
       color: #147a3c;
@@ -105,12 +120,20 @@
       overflow-x: hidden;
     }
 
-    .taskcolumn { width: 46%; }
-    .infocolumn { width: 28%; }
+    .taskcolumn { width: 30%; min-width: 380px; }
+
+    /* until FREE FLY, CONTEST or LIVE RACE is selected */
+    .notab #taskpanel { display: none; }
+    .infocolumn { width: 28%; } /* ranking */
 
     .box {
       margin: 10px;
     }
+
+    /* like the task creator: selection, map and description in one panel, the map from edge to edge */
+    #taskpanel { padding: 0; overflow: hidden; }
+    #taskpanel .tabcontent { padding: 5px; }
+    #description1, #wdescription { margin: 5px 5px 20px 5px; }
 
     .infocolumn .box {
       margin-left: 0;
@@ -210,30 +233,52 @@
     @media (max-width: 1100px) {
       button, input, select { font-size: 18px; }
       .bar { font-size: 18px; }
-      .taskcolumn { width: 60%; }
-      .infocolumn { width: 40%; }
+    }
+
+    /* open settings are a third column on the right, beside the other two */
+    #settingssetup {
+      box-sizing: border-box;
+      max-height: calc(100vh - 70px);
+    }
+
+    @media (max-width: 1300px) {
+      #settingssetup { width: 320px; }
+    }
+
+    @media (max-width: 1000px) {
+      .settingsopen .taskcolumn { width: calc((100% - 330px) * 0.6); min-width: 0; }
+      .settingsopen .infocolumn { width: calc((100% - 330px) * 0.4); }
     }
   </style>
 </head>
 
-<body style="overflow: hidden;">
+<body class="notab" style="overflow: hidden;">
 
 
 
 
   <div class="topbar">
+    <button id="setFly">FLY!</button>
     <button id="freefly" class="tablinks" onclick="openTab(event, 'FREEFLY'); setState('freefly')">FREE FLY</button>
     <button id="contest" class="tablinks" onclick="openTab(event, 'CONTEST'); setState('contest')">CONTEST</button>
     <button id="live" class="tablinks" onclick="openTab(event, 'LIVE'); setState('live')">LIVE RACE</button>
     <span class="spacer"></span>
-    <button id="setFly">FLY!</button>
     <button id="settingsButton" onclick="toggleSettings()">SETTINGS</button>
     <button id="quit" onclick="quit()">EXIT</button>
   </div>
 
   <!-- the right side stays free, so the game is visible -->
   <div class="column taskcolumn">
-    <div class="box panel">
+    <div class="box panel" id="pilotBox">
+       <img id = "flag" src="https://flagcdn.com/us.svg" style=" height:20px;"></img>
+     
+     <h0 id="nameInput"></h0>
+      <div id="usertex"></div>
+      <div id="status">Disconnected</div>
+      <div class="client-list" id="clientList" style="display: none;"></div>
+    </div>
+
+    <div class="box panel" id="taskpanel">
       
       <div id="FREEFLY" class="tabcontent">
         <h3>SELECT TAKEOFF</h3>
@@ -263,26 +308,28 @@
         </div>
         <p>After finishing the task, press SAVE to send your track to the ranking</p>
         <input type="button" value="SAVE" onclick="saveTrack();" />
-        <span id="saveStatus"></span>
+        <span class="saveStatus"></span>
       </div>
 
       <div id="LIVE" class="tabcontent">
-       
-        <h1 id="demo"></h1><br>
-       
+        <h3>CURRENT RACE</h3>
+        <h1 id="liveName"></h1>
+        <div id="liveAircraft" style="display: none;">
+          <h3 id="liveAircraftName"></h3>
+          <select id="livePreset"></select>
+        </div>
+        <h3 id="liveCountdown"></h3>
+        <p>After finishing the race, press SAVE TRACK to send your track to the ranking</p>
+        <input type="button" value="SAVE TRACK" onclick="saveTrack();" />
+        <span class="saveStatus"></span>
       </div>
 
-    </div>
-
-
-
-    <div class="box panel">
-      
-    
       <div style="position:absolute ;    z-index: 1999;"><img id="wind"
           src="{{json_data.serverURL}}/static/images/wind.png"></div>
       <div id="map"></div>
       <h3 id="airspaceInfo">AIRSPACE INFO</h3>
+      <p id="description1"></p>
+      <p id="wdescription"></p>
     </div>
 
   </div>
@@ -291,22 +338,6 @@
 
   <div class="column infocolumn">
     
-    <div class="box panel">
-       <img id = "flag" src="https://flagcdn.com/us.svg" style=" height:20px;"></img>
-     
-     <h0 id="nameInput"></h0>
-      <div id="usertex"></div>
-      <div id="status">Disconnected</div>
-      <div class="client-list" id="clientList" style="display: none;"></div>
-    </div>
-
-    <div class="box panel">
-      <p id="description1"></p>
-    </div>
-    <div class="box panel">
-      <h1 class="bar blue">WEATHER</h1>
-      <p id="wdescription"></p>
-    </div>
 
     <div class="box panel" id="rankingBox" style="display: none;">
           <h1 class="bar yellow">RANKING</h1>
@@ -325,6 +356,7 @@
   <script src="{{json_data.serverURL}}/static/sectors.js"></script>
   <script src="{{json_data.serverURL}}/static/airspace.js"></script>
   <script src="/static/loginHandoff.js"></script>
+  <script src="/static/typing.js"></script>
   <script>
     var livetrack = true;
     var flymode = ""; // open tab: "freefly", "contest" or "live"
@@ -332,6 +364,8 @@
     function setState(state){
       console.log(state);
       flymode = state;
+      // free fly has no task, only its weather
+      document.getElementById("description1").style.display = state === "freefly" ? "none" : "";
       if(state == "contest"){
         livetrack = false;
       }else{
@@ -358,6 +392,13 @@
       // Show the current tab, and add an "active" class to the button that opened the tab
       document.getElementById(cityName).style.display = "block";
       evt.currentTarget.className += " active";
+
+      if (document.body.classList.contains("notab")) {
+        document.body.classList.remove("notab");
+        if (state.map) {
+          state.map.invalidateSize(); // it had no size while it was hidden
+        }
+      }
     }
 
     function inttoTimestring(time) {
@@ -426,13 +467,15 @@
 
       toffsel.appendChild(opt);
     }
+    toffsel.selectedIndex = -1; // blank until the player selects a takeoff
 
-    // ---------------- Aircraft presets (free fly and contest) ----------------
+    // ---------------- Aircraft presets ----------------
     // Presets come from the server's presets/ folder: {"glider": {"arcus": {parameters}, ...}, ...}
     const PRESET_FOLDER = { Paraglider: "paraglider", Hangglider: "hangglider", Glider: "glider", Wingsuit: "wingsuit" };
     const ffAircraft = document.getElementById("ffAircraft");
     const ffPreset = document.getElementById("ffPreset");
     const contestPreset = document.getElementById("contestPreset");
+    const livePreset = document.getElementById("livePreset");
     var presets = {};
 
     function presetsFor(aircraft) {
@@ -456,13 +499,28 @@
       ffPreset.style.display = PRESET_FOLDER[ffAircraft.value] ? "" : "none";
     }
 
-    // Contest: the task sets the aircraft, the player only chooses a model of it
-    function fillContestPresets() {
+    // Contest and live race: the task sets the aircraft, the player only chooses a model of it.
+    // prefix: "contest" or "live"
+    function fillTaskPresets(prefix) {
       const aircraft = task["aircraft"];
       const taskModel = task["parameters"] && task["parameters"]["Name"];
-      fillPresetSelect(contestPreset, aircraft, taskModel ? "-- task default: " + taskModel + " --" : "-- task default --");
-      document.getElementById("contestAircraftName").textContent = "SELECT A " + String(aircraft).toUpperCase();
-      document.getElementById("contestAircraft").style.display = PRESET_FOLDER[aircraft] ? "" : "none";
+      fillPresetSelect(document.getElementById(prefix + "Preset"), aircraft,
+        taskModel ? "-- task default: " + taskModel + " --" : "-- task default --");
+      document.getElementById(prefix + "AircraftName").textContent = "SELECT A " + String(aircraft).toUpperCase();
+      document.getElementById(prefix + "Aircraft").style.display = PRESET_FOLDER[aircraft] ? "" : "none";
+    }
+
+    function fillPresetsOfTask() {
+      fillTaskPresets(task["mode"] === "live" ? "live" : "contest");
+    }
+
+    var liveTaskName = null;
+    function showLiveRace() {
+      if (task["name"] !== liveTaskName) { // new race; otherwise keep the player's choice
+        liveTaskName = task["name"];
+        livePreset.value = "";
+      }
+      document.getElementById("liveName").textContent = task["name"];
     }
 
     // Copy of the task with the chosen aircraft. Same format as from the task creator: Unreal picks
@@ -473,10 +531,12 @@
         result["aircraft"] = ffAircraft.value;
         delete result["parameters"];
       }
-      const select = { freefly: ffPreset, contest: contestPreset }[flymode];
+      delete result["mode"]; // only for this page
+      delete result["seconds_left"];
+      const select = { freefly: ffPreset, contest: contestPreset, live: livePreset }[flymode];
       const params = select && presetsFor(result["aircraft"])[select.value];
       if (params) {
-        result["parameters"] = params; // otherwise a contest task keeps its own
+        result["parameters"] = params; // otherwise the task keeps its own
       }
       return result;
     }
@@ -488,7 +548,7 @@
       .then(data => {
         presets = data;
         fillPresets();
-        fillContestPresets();
+        fillPresetsOfTask();
       })
       .catch(error => console.error("Could not load the aircraft presets:", error));
 
@@ -545,8 +605,16 @@
     }
     ue4("login", taskdata["user"])
 
+    // shown next to the save buttons of CONTEST and LIVE RACE
+    function setSaveStatus(text) {
+      const fields = document.getElementsByClassName("saveStatus");
+      for (let i = 0; i < fields.length; i++) {
+        fields[i].textContent = text;
+      }
+    }
+
     function saveTrack() {
-      document.getElementById("saveStatus").textContent = "";
+      setSaveStatus("");
       ue4("reset", { "quit": "yes" }); // Unreal answers with ue.interface.gpstrack (same event as SAVE in the task creator)
     }
 
@@ -626,12 +694,11 @@
     // Tracks wait here while the connection is down, so a finished run is not lost
     const pendingTracks = [];
     function sendPendingTracks() {
-      const status = document.getElementById("saveStatus");
       if (!pendingTracks.length) {
         return;
       }
       if (!state.ws || state.ws.readyState !== window.WebSocket.OPEN) {
-        status.textContent = "Not connected - the track will be sent when the connection is back";
+        setSaveStatus("Not connected - the track will be sent when the connection is back");
         return;
       }
       let track;
@@ -641,7 +708,7 @@
           to: "server",
           payload: track,
         });
-        status.textContent = track["rtime"] < 9999999 ? "Track sent" : "Track sent - task not finished, so it is not ranked";
+        setSaveStatus(track["rtime"] < 9999999 ? "Track sent" : "Track sent - task not finished, so it is not ranked");
       }
       if (flymode === "contest") {
         // the server handles messages in order, so this already includes the new track
@@ -650,8 +717,38 @@
           to: "server",
           payload: { "name": document.getElementById("taskSelect").value },
         });
+      } else if (flymode === "live") {
+        requestSharedTask(); // the race with the new ranking
       }
     }
+
+    // The live race changes every 2 hours, and with it the weather of free fly. The server says how
+    // long the current one lasts; afterwards the open tab asks for the next one.
+    var liveRaceEnds = null; // ms, null: contest
+    var keepTakeoff = null; // free fly: chosen takeoff while only the weather is updated
+    function requestSharedTask() {
+      WSClient.send({
+        event_name: "get_task",
+        to: "server",
+        payload: flymode === "live" ? { "mode": "live" } : { "mode": "freefly", "name": "Segler" }, // Segler: takeoff only
+      });
+    }
+
+    function updateLiveRace() {
+      if (liveRaceEnds === null || flymode === "contest") {
+        return;
+      }
+      const left = Math.max(0, Math.ceil((liveRaceEnds - Date.now()) / 1000));
+      document.getElementById("liveCountdown").textContent = "NEXT RACE IN " + inttoTimestring(left);
+      if (left === 0) {
+        liveRaceEnds = Date.now() + 5000; // try again if no answer comes (not connected)
+        if (flymode === "freefly") {
+          keepTakeoff = { lat: task["tofflat"], lon: task["tofflon"] };
+        }
+        requestSharedTask();
+      }
+    }
+    setInterval(updateLiveRace, 1000);
 
     // WebSocket handlers
     const WSClient = {
@@ -687,19 +784,33 @@
           if (data.event_name === "TASK") {
 
             console.log("task received:", data.payload);
+            if (keepTakeoff && data.payload["mode"] === "freefly") {
+              // only the weather changes, the player stays at the chosen takeoff
+              data.payload["tofflat"] = keepTakeoff.lat;
+              data.payload["tofflon"] = keepTakeoff.lon;
+            }
+            const viewChanges = !keepTakeoff;
+            keepTakeoff = null;
             task = data.payload;
-            fillContestPresets();
+            liveRaceEnds = task["mode"] ? Date.now() + task["seconds_left"] * 1000 : null;
+            if (task["mode"] === "live") {
+              showLiveRace();
+            }
+            fillPresetsOfTask();
             Map.deleteCylinders();
             var count = 0;
             for (var x = 0; x < data.payload["cylinder"].length; x++) {
               Map.makeCylinder({ "lat": data.payload["cylinder"][x]["lat"], "lng": data.payload["cylinder"][x]["lon"] }, data.payload["cylinder"][x]["rad"], count);
               count++;
             }
-            Map.setView(data.payload["tofflat"], data.payload["tofflon"], 10);
+            if (viewChanges) {
+              Map.setView(data.payload["tofflat"], data.payload["tofflon"], 10);
+            }
             Markers.updatePosition({ "lat": data.payload["tofflat"], "lng": data.payload["tofflon"] });
             //document.getElementById("description").innerHTML = data.payload["description"];
             document.getElementById("description1").innerHTML = data.payload["description"];
             document.getElementById("wdescription").innerHTML = data.payload["wdescription"];
+            state.map.invalidateSize({ animate: false }); // long texts bring a scrollbar, the map gets narrower
             takeoff.setLatLng({ "lat": data.payload["tofflat"], "lng": data.payload["tofflon"] });
             var list1 = document.getElementById("ranking");
             list1.innerHTML = "";
@@ -844,28 +955,22 @@
         freefly.addEventListener("click", () => {
           //this.setFly();
            
-          WSClient.send({
-            event_name: "get_task",
-            to: "server",
-            payload: { "name": "Segler", "freefly": true }, // the server adds the shared weather
-          });
+          keepTakeoff = null;
+          toffsel.selectedIndex = -1; // the default takeoff is loaded again
+          requestSharedTask();
         });
         const livetask = document.getElementById("live");
         livetask.addEventListener("click", () => {
           //this.setFly();
            
-          WSClient.send({
-            event_name: "get_task",
-            to: "server",
-            payload: { "name": "Segler" },
-            //TODO set live task
-            
-          });
+          keepTakeoff = null;
+          requestSharedTask();
         });
 
         const contesttask = document.getElementById("contest");
         contesttask.addEventListener("click", () => {
           //this.setFly();
+          keepTakeoff = null;
 
           WSClient.send({
             event_name: "get_task",
@@ -916,9 +1021,32 @@
           CONFIG.MAP.DEFAULT_VIEW,
           CONFIG.MAP.DEFAULT_ZOOM,
         );
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        const mapTiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
-        }).addTo(state.map);
+        });
+        // Same picture as in the task creator; shown by default. In the tile pane, so all lines are drawn above it.
+        const mapPicture = L.imageOverlay("{{json_data.serverURL}}/static/images/sectorF.jpg",
+          L.latLngBounds([[47.602916319800066, 10.966327049448035], [45.60982004431531, 13.924564695604257]]),
+          { pane: 'tilePane' }).addTo(state.map);
+        const mapToggle = L.control({ position: 'bottomright' });
+        mapToggle.onAdd = function () {
+          const button = L.DomUtil.create('input', 'maptoggle');
+          button.type = 'button';
+          button.value = 'OSM'; // what the next click shows
+          L.DomEvent.disableClickPropagation(button); // the click must not move the marker
+          L.DomEvent.on(button, 'click', function () {
+            const showTiles = !state.map.hasLayer(mapTiles);
+            state.map.removeLayer(showTiles ? mapPicture : mapTiles);
+            state.map.addLayer(showTiles ? mapTiles : mapPicture);
+            button.value = showTiles ? 'PICTURE' : 'OSM';
+          });
+          return button;
+        };
+        mapToggle.addTo(state.map);
+
+        // Playable area, same as PLAYABLE_BOUNDS in the task creator and minimap: top left, bottom right
+        L.rectangle([[47.5445, 12.3573], [46.7686, 13.9495]],
+          { color: "#ff0000", weight: 2, dashArray: "8 6", fill: false, interactive: false }).addTo(state.map);
         /*
                   L.geoJSON(sectors["features"], {
                     onEachFeature: function (feature, layer) {
@@ -1228,36 +1356,6 @@
 
   {% include 'settings.html' %}
 
-  <script>
-    // Set the date we're counting down to
-    var countDownDate = new Date("08/22/2027 15:37:25").getTime();
-
-    // Update the count down every 1 second
-    var x = setInterval(function () {
-
-      // Get today's date and time
-      var now = new Date().getTime();
-
-      // Find the distance between now and the count down date
-      var distance = countDownDate - now;
-
-      // Time calculations for days, hours, minutes and seconds
-      var days = Math.floor(distance / (1000 * 60 * 60 * 24));
-      var hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-      var minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-      var seconds = Math.floor((distance % (1000 * 60)) / 1000);
-
-      // Display the result in the element with id="demo"
-      document.getElementById("demo").innerHTML = "LIVE RACE STARTS IN <br>" + hours + "h "
-        + minutes + "m " + seconds + "s ";
-
-      // If the count down is finished, write some text
-      if (distance < 0) {
-        clearInterval(x);
-        document.getElementById("demo").innerHTML = "EXPIRED";
-      }
-    }, 1000);
-  </script>
 </body>
 
 </html>

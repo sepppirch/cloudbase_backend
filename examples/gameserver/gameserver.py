@@ -16,6 +16,7 @@ import hmac
 import html
 import json
 import random
+import re
 import secrets
 import shutil
 import string
@@ -343,34 +344,59 @@ def reload_tasks():
 # {"event_name": "GAMESERVER_INFO_UPDATE", "to": "others", "payload": {"latitude": 48.23747967660676, "longitude": 16.416320800781254, "altitude": 500, "direction": 90}}
 
 
-### FREE FLY WEATHER
-# Everyone in free fly gets the same weather: once a day (UTC) the server picks a random task and
-# uses its weather. "time" (start time) belongs to it because the weather curves run over the day.
+### LIVE RACE AND FREE FLY WEATHER
+# Every 2 hours (at even UTC hours) the server picks a random task for the live race. Everyone in
+# free fly gets the weather of the same task. "time" (start time) belongs to the weather because
+# the weather curves run over the day.
+LIVE_RACE_SECONDS = 2 * 60 * 60
 WEATHER_KEYS = ("wdescription", "time", "winddir", "beziers", "cloudtresh", "turbulence", "tdiam",
-                "cloudbase", "cloudtops")
+                "cloudbase", "cloudtops", "fog")
 # Used if the task that free fly is based on does not exist on this server
 FREEFLY_FALLBACK = {"name": "Free fly", "description": "", "aircraft": "Glider", "cylinder": [],
                     "tofflat": 47.46238035234505, "tofflon": 13.297448595096343}
-freefly_weather = {"day": "", "task": ""}
+live_race = {"slot": -1, "task": ""}
 
 
-def pick_weather_task() -> dict | None:
-    """Today's weather task from the loaded tasks. Kept for the whole day, so uploading a task does
-    not change the weather; seeded with the date, so a restart picks the same one again."""
-    candidates = {t["name"]: t for t in taskdata["tasks"] if t.get("name") and t.get("beziers")}
+def shuffled_task(slot: int, names: list[str]) -> str:
+    """Random task for a 2-hour slot: every task comes once before any repeats, and never twice in
+    a row. Depends only on the slot and the names, so a restart picks the same one again."""
+    names = sorted(names)
+    if len(names) <= 2:
+        return names[slot % len(names)]
+
+    def order(cycle: int) -> list[str]:
+        return random.Random(cycle).sample(names, len(names))
+
+    cycle, index = divmod(slot, len(names))
+    tasks = order(cycle)
+    if tasks[0] == order(cycle - 1)[-1]:
+        tasks[0], tasks[1] = tasks[1], tasks[0]
+    return tasks[index]
+
+
+def pick_live_task() -> dict | None:
+    """The current live race from the loaded tasks. Kept for the whole slot, so uploading a task
+    does not change a running race."""
+    with_weather = {t["name"]: t for t in taskdata["tasks"] if t.get("name") and t.get("beziers")}
+    # a race needs turnpoints
+    candidates = {name: t for name, t in with_weather.items() if t.get("cylinder")} or with_weather
     if not candidates:
         return None
-    day = time.strftime("%Y-%m-%d", time.gmtime())
-    if freefly_weather["day"] != day or freefly_weather["task"] not in candidates:
-        freefly_weather["day"] = day
-        freefly_weather["task"] = random.Random(day).choice(sorted(candidates))
-        logger.info("Free fly weather", day=day, task=freefly_weather["task"])
-    return candidates[freefly_weather["task"]]
+    slot = int(time.time()) // LIVE_RACE_SECONDS
+    if live_race["slot"] != slot or live_race["task"] not in candidates:
+        live_race["slot"] = slot
+        live_race["task"] = shuffled_task(slot, list(candidates))
+        logger.info("Live race", task=live_race["task"])
+    return candidates[live_race["task"]]
+
+
+def live_race_seconds_left() -> int:
+    return LIVE_RACE_SECONDS - int(time.time()) % LIVE_RACE_SECONDS
 
 
 def with_freefly_weather(task: dict) -> dict:
-    """Copy of the task with today's shared weather."""
-    source = pick_weather_task()
+    """Copy of the task with the weather of the live race."""
+    source = pick_live_task()
     if source is None:
         logger.warning("No task with weather found for free fly")
         return dict(task)
@@ -797,6 +823,19 @@ async def multiplayermap_legacy(request: Request, name: str, pw: str):
     )
 
 
+def color_code(value) -> str:
+    """Custom colors of a player: 4 digits, one color (0-9) each, e.g. "0532".
+
+    Always a string, a number would lose the leading zeros; if the game sends one anyway they
+    are put back. "9999" (all white, the default) if there is no valid code, e.g. from older games.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 9999 and value == int(value):
+        value = f"{int(value):04d}"
+    if isinstance(value, str) and re.fullmatch("[0-9]{4}", value):
+        return value
+    return "9999"
+
+
 @websocket_handler("GAMESERVER_CLIENT_UPDATE_STATE", HandlerType.SERVER)
 async def info_update_handler(message: WebSocketMessage) -> None:
     """
@@ -818,7 +857,8 @@ async def info_update_handler(message: WebSocketMessage) -> None:
             "rot_y": 0.4,
             "rot_z": 0.5,
             "type": 1,
-            "anim": 2
+            "anim": 2,
+            "cc": "0532"
         }
     }
 
@@ -841,6 +881,7 @@ async def info_update_handler(message: WebSocketMessage) -> None:
         Tex = data.get("tex")
         Tp = data.get("tp")
         Flag = data.get("flag")
+        custom_color = color_code(data.get("cc"))
         '''
         if not all(
             isinstance(x, int | float | any)
@@ -881,6 +922,7 @@ async def info_update_handler(message: WebSocketMessage) -> None:
             tp = Tp,
             flag = Flag,
             tex=Tex,
+            cc=custom_color,
         )
         logger.debug("Updated client info", client_id=message.from_id, data=data)
     except Exception as e:
@@ -912,7 +954,8 @@ async def broadcast_updates() -> None:
                     "rot_y": float,
                     "rot_z": float,
                     "type": int,
-                    "anim": int
+                    "anim": int,
+                    "cc": "4 digits"
                 },
                 ...
             ]
@@ -962,6 +1005,7 @@ async def broadcast_updates() -> None:
                     "tp" :  other_state.get("tp"),
                     "flag":  other_state.get("flag"),
                     "tex":  other_state.get("tex"),
+                    "cc": other_state.get("cc", "9999"),
                 })
 
         # also send if no nearby clients, to potentially clean old clients, could be improved:
@@ -1061,7 +1105,7 @@ async def set_tasklist_handler(message: WebSocketMessage) -> None:
 
 ### RANKING
 UNFINISHED_RTIME = 9999999  # the game sends this as race time if the task was not finished
-MAX_TASK_TRACKS = 10  # full tracks sent with a task (100-300 KB each); the ranking lists everyone
+MAX_TASK_TRACKS = 20  # full tracks sent with a task (100-300 KB each); the ranking lists everyone
 
 
 def rank_tracks(taskname: str) -> list[dict]:
@@ -1112,6 +1156,7 @@ def track_model(filename: str) -> str:
 async def set_task_handler(message: WebSocketMessage) -> None:
     try:
         reload_tasks()
+        mode = message.payload.get("mode", "")  # "live", "freefly" or "" (contest: task by name)
         thistask = {}
         found = False
         for t in taskdata["tasks"]:
@@ -1119,15 +1164,23 @@ async def set_task_handler(message: WebSocketMessage) -> None:
                 thistask = t
                 found = True
                 break
-        if message.payload.get("freefly"):
+        if mode == "freefly":
             thistask = with_freefly_weather(thistask if found else FREEFLY_FALLBACK)
             found = True
+        elif mode == "live":
+            thistask = pick_live_task() or {}
+            found = bool(thistask)
         if found:
+            if mode:
+                # the page asks again when the next live race (and its weather) starts
+                thistask["mode"] = mode
+                thistask["seconds_left"] = live_race_seconds_left()
             # free fly is not a race: no ranking, no other tracks
-            ranking = [] if message.payload.get("freefly") else rank_tracks(thistask["name"])
+            ranking = [] if mode == "freefly" else rank_tracks(thistask["name"])
 
             tracks = []
-            for entry in ranking[:MAX_TASK_TRACKS]:
+            # other players are live in the live race, so it does not need their old tracks
+            for entry in [] if mode == "live" else ranking[:MAX_TASK_TRACKS]:
                 try:
                     with open(os.path.join(tracks_path, entry["file"]), "r", encoding="utf-8") as f:
                         t = json.load(f)

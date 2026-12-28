@@ -264,7 +264,7 @@
 			if (m < 10) {
 				m = "0" + m;
 			}
-			var s = time % 60;
+			var s = Math.floor(time % 60);
 			if (s < 10) {
 				s = "0" + s;
 			}
@@ -510,7 +510,7 @@
 					//document.getElementById("text").innerHTML = checkAirSpace(testcoords);
 					var tasktime = task["time"];
 					var racetime = time - tasktime;
-					var rtimestr = Math.floor(racetime / 3600) + ":" + Math.floor((racetime / 60) % 60) + ":" + racetime % 60;
+					var rtimestr = inttoTimestring(racetime);
 
 
 
@@ -522,7 +522,7 @@
 
 						} else {
 
-							document.getElementById("nextTP").innerHTML = rtimestr + "<br>" + ((dist / 1000).toFixed(2)).toString() + "to TP " + tp + "<br>" + (remainingD / 1000).toFixed(2).toString() + " to GOAL";
+							document.getElementById("nextTP").innerHTML = rtimestr + "<br>" + ((dist / 1000).toFixed(2)).toString() + " to TP " + tp + "<br>" + (remainingD / 1000).toFixed(2).toString() + " to GOAL";
 						}
 
 						if (dist < task["cylinder"][0]["rad"]) {
@@ -558,7 +558,7 @@
 
 					} else {
 						var remaining = tasktime - time;
-						var timestr = Math.floor(remaining / 60) + ":" + remaining % 60;
+						var timestr = inttoTimestring(remaining);
 						document.getElementById("nextTP").innerHTML = "Task Starts in " + timestr;
 					}
 
