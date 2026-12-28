@@ -1,7 +1,6 @@
 import os
 
 import numpy as np
-from PIL import Image
 
 from datadivr.utils.logging import get_logger
 
@@ -46,6 +45,8 @@ def make_layout_tex(
     node_colors: np.ndarray,
     output_dir: str,
 ) -> None:
+    from PIL import Image  # not a dependency: only needed to create textures (uv pip install pillow)
+
     width = 128
     height = (len(node_positions) + width - 1) // width
     size = width * height
@@ -81,6 +82,8 @@ def make_layout_tex(
 def make_link_tex(
     project_name: str, start_ids: np.ndarray, end_ids: np.ndarray, link_colors: np.ndarray, output_dir: str
 ) -> None:
+    from PIL import Image  # not a dependency: only needed to create textures (uv pip install pillow)
+
     num_links = len(start_ids)
     width = 1024
     height = (num_links * 2 + width - 1) // width
