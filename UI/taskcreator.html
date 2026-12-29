@@ -2143,6 +2143,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
 
     function populateTasklist(tasklist) {
         let select = document.getElementById('tasklist');
+        const selected = select.value;
         select.options.length = 0;
 
         for (var i = 0; i < tasklist.length; i++) {
@@ -2151,6 +2152,8 @@ Add a short discription of the weather conditions - will be shown in pre flight 
             opt.innerHTML = tasklist[i];
             select.appendChild(opt);
         }
+        // blank until the user picks a task; a refreshed list keeps the picked one
+        select.selectedIndex = selected ? tasklist.indexOf(selected) : -1;
     }
 
     function populateTracklist(tracklist) {
