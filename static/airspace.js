@@ -10110,6 +10110,7 @@ function checkAirSpace(coord) {
 
                     //if (coord["alt"] > airspace["features"][i]["properties"]["low"] && coord["alt"] < airspace["features"][i]["properties"]["up"]) {
                     outstring = outstring +"<br>"+ (airspace["features"][i]["properties"]["Name"] + "  " + airspace["features"][i]["properties"]["low"] + " - " + airspace["features"][i]["properties"]["up"]);
+                    if (airspace["features"][i]["properties"]["comment"]) outstring += "<br><i>" + airspace["features"][i]["properties"]["comment"] + "</i>"; // from the map editor, already escaped
                     //console.log(outstring);
                     //}
                 }

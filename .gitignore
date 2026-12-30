@@ -149,3 +149,19 @@ cython_debug/
 # Game server user database (contains password hashes / emails)
 users.json
 users.json.tmp
+
+# Shared map edits of the local test server (the original data are the _start.json files)
+examples/gameserver/valleywind.json*
+examples/gameserver/valleywind_log.jsonl
+examples/gameserver/airspaces.json*
+examples/gameserver/airspaces_log.jsonl
+examples/gameserver/takeoffs.json*
+examples/gameserver/takeoffs_log.jsonl
+examples/gameserver/landings.json*
+examples/gameserver/landings_log.jsonl
+examples/gameserver/airfields.json*
+examples/gameserver/airfields_log.jsonl
+examples/gameserver/turbulence.json*
+examples/gameserver/turbulence_log.jsonl
+examples/gameserver/convergence.json*
+examples/gameserver/convergence_log.jsonl

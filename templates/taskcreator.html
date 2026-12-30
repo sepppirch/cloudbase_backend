@@ -508,7 +508,7 @@
 
 <link href="{{ url_for('static', path='/leaflet.css') }}" rel="stylesheet">
 <script src="{{ url_for('static', path='/leaflet.js') }}"></script>
-<script src="{{ url_for('static', path='/airspace.js') }}"></script>
+<script src="/airspace.js"></script>
 <script src="{{ url_for('static', path='/tasks.js') }}"></script>
 <script src="{{ url_for('static', path='/igcParser.js') }}"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet.marker.slideto@0.2.0/Leaflet.Marker.SlideTo.js"></script>
@@ -907,6 +907,7 @@ Add a short discription of the task, airspaces, weather conditions - will be sho
 
                         //if (coord["alt"] > airspace["features"][i]["properties"]["low"] && coord["alt"] < airspace["features"][i]["properties"]["up"]) {
                         outstring = (airspace["features"][i]["properties"]["Name"] + "  " + airspace["features"][i]["properties"]["low"] + " - " + airspace["features"][i]["properties"]["up"]);
+                        if (airspace["features"][i]["properties"]["comment"]) outstring += "<br><i>" + airspace["features"][i]["properties"]["comment"] + "</i>"; // from the map editor, already escaped
                         //console.log(outstring);
                         //}
                     }

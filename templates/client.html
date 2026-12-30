@@ -354,7 +354,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet.marker.slideto@0.2.0/Leaflet.Marker.SlideTo.js"></script>
   <script src="{{json_data.serverURL}}/static/sectors.js"></script>
-  <script src="{{json_data.serverURL}}/static/airspace.js"></script>
+  <script src="/airspace.js"></script>
   <script src="/static/loginHandoff.js"></script>
   <script src="/static/typing.js"></script>
   <script>
@@ -1045,7 +1045,7 @@
         mapToggle.addTo(state.map);
 
         // Playable area, same as PLAYABLE_BOUNDS in the task creator and minimap: top left, bottom right
-        L.rectangle([[47.5445, 12.3573], [46.7686, 13.9495]],
+        L.rectangle([[47.566, 12.480], [46.978, 13.641]],
           { color: "#ff0000", weight: 2, dashArray: "8 6", fill: false, interactive: false }).addTo(state.map);
         /*
                   L.geoJSON(sectors["features"], {

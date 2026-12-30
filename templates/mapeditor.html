@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="origin"> <!-- the address holds the login token, map servers must not get it -->
+<title>Cloudbase map editor</title>
+<link rel="stylesheet" href="/static/leaflet.css">
+<link rel="stylesheet" href="/static/cloudbase.css">
+<style>
+  html, body { height: 100%; margin: 0; }
+  #map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #ddd; }
+  #map.adding { cursor: crosshair; }
+  #side { position: absolute; z-index: 1000; top: 10px; left: 10px; width: 290px; max-width: calc(100% - 20px); max-height: calc(100% - 20px); overflow-y: auto; }
+  #side button, #side input { font-size: 17px; }
+  #side p { margin: 6px 5px; font-size: 14px; }
+  #side input[type=range] { width: 100%; margin: 4px 0; padding: 0; box-shadow: none; background-color: transparent; }
+  #side input[type=text], #side input[type=password] { width: 100%; margin: 3px 0; }
+  #side input[type=number] { width: 110px; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin: 8px 5px 0 5px; font-size: 16px; }
+  .section { margin-top: 8px; border-top: 1px solid #888; padding-top: 6px; }
+  #changes div { margin: 3px 5px; font-size: 13px; cursor: pointer; }
+  #changes div:hover { text-decoration: underline; }
+  #changes div.gone { cursor: default; text-decoration: none; }
+  #here div { margin: 3px 0; padding: 4px 6px; border-radius: 6px; background: #ddd; font-size: 14px; cursor: pointer; }
+  #here div:hover { background: #fff; }
+  #here div.active { background: #f0c84a; }
+  #here p { margin: 2px 0 0 0; font-size: 12px; font-style: italic; white-space: pre-line; word-wrap: break-word; }
+  #side textarea { box-sizing: border-box; width: 100%; height: 90px; margin: 3px 0; padding: 5px; border-radius: 10px; background: #7dbaff; font: 14px Arial, sans-serif; resize: vertical; }
+  #here span { float: right; margin-left: 8px; }
+  #layers div { display: flex; align-items: center; }
+  #layers input { width: 20px; height: 20px; margin: 0 6px 0 5px; flex: none; }
+  #layers button { flex: 1; text-align: left; margin: 2px; padding: 3px 8px; }
+  #status { font-weight: bold; }
+  .offline #status { color: #b00000; }
+  [hidden] { display: none !important; }
+  .handle { box-sizing: border-box; border: 3px solid #000; border-radius: 50%; background: #f0c84a; }
+  .handle.turn { background: #fff; }
+  .handle.between { border-width: 2px; background: #fff; opacity: 0.8; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="side" class="panel">
+  <h2 class="bar yellow">MAP EDITOR</h2>
+  <p><span id="status">Connecting...</span> <span id="users"></span></p>
+  <div id="layers"></div>
+
+  <form id="login" class="section" hidden>
+    <p>Log in with your Cloudbase account to add and edit.</p>
+    <input type="text" id="usr" placeholder="Username" autocomplete="username">
+    <input type="password" id="pw" placeholder="Password" autocomplete="current-password">
+    <input type="submit" value="LOGIN">
+    <p id="loginmsg"></p>
+  </form>
+
+  <div id="tools" class="section" hidden>
+    <button id="add"></button>
+    <button id="undo" disabled>UNDO</button>
+    <button id="finish" hidden>FINISH</button>
+  </div>
+  <p id="hint"></p>
+
+  <div id="here"></div>
+
+  <div id="selected_wind" class="section" hidden>
+    <div class="row"><span>Blows to</span><b id="dirtext"></b></div>
+    <input type="range" id="dir" min="0" max="359" step="1">
+    <div class="row"><span>Wind strength</span><b id="kmtext"></b></div>
+    <input type="range" id="km" min="0.18" max="1.2" step="0.006">
+  </div>
+  <div id="selected_named" class="section" hidden>
+    <input type="text" id="name" maxlength="60" placeholder="Name">
+    <div id="altitudes">
+      <div class="row"><span>Top</span><span><input type="number" id="up" min="0" max="20000" step="10"> m</span></div>
+      <div class="row"><span>Bottom</span><span><input type="number" id="low" min="0" max="20000" step="10"> m</span></div>
+      <p>Meters above sea level, 0 = ground</p>
+    </div>
+    <textarea id="comment" maxlength="500"></textarea>
+    <button id="turnover"></button>
+  </div>
+  <div id="selected" hidden>
+    <p id="changedby"></p>
+    <button id="delete">DELETE</button>
+  </div>
+
+  <div class="section">
+    <button id="layer">TOPO MAP</button>
+    <p id="count"></p>
+    <div id="changes"></div>
+  </div>
+</div>
+
+<script src="/static/leaflet.js"></script>
+<script>
+// Also has to run in the old chromium in unreal: no ?. ?? or object spread here
+const PAGE = {{ page | tojson }};
+const KM_LAT = 110.57, KM_LON = 111.32;
+const clamp = function (v, range) { return Math.min(Math.max(v, range[0]), range[1]); };
+const LAT = [40, 50], LON = [3, 19], MAX_ALTITUDE = 20000, MAX_POINTS = 500;  // same as on the server
+// The length of an arrow is the wind strength: FULL_KM = 100 %, and the game (LevelCollider) uses 30 to 200 % of it
+const FULL_KM = 0.6, KM_RANGE = [0.18, 1.2];
+const percent = function (km) { return Math.round(clamp(km, KM_RANGE) / FULL_KM * 100); };
+const el = function (id) { return document.getElementById(id); };
+const clone = function (x) { return JSON.parse(JSON.stringify(x)); };
+const inside = function (p) { return p.lat === clamp(p.lat, LAT) && p.lng === clamp(p.lng, LON); };
+
+/* ---------- map ---------- */
+const map = L.map("map", { zoomControl: false, minZoom: 6, maxZoom: 17 }).setView([47.27, 13.06], 10);
+L.control.zoom({ position: "topright" }).addTo(map);
+L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
+const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+  { maxZoom: 17, attribution: "&copy; OpenStreetMap contributors, SRTM | &copy; OpenTopoMap (CC-BY-SA)" });
+// Playable area, same as in the task creator
+L.rectangle([[47.566, 12.480], [46.978, 13.641]], { color: "#ff0000", weight: 2, dashArray: "8 6", fill: false, interactive: false }).addTo(map);
+
+el("layer").onclick = function () {
+  const show = map.hasLayer(osm) ? topo : osm;
+  map.removeLayer(show === osm ? topo : osm);
+  map.addLayer(show);
+  this.textContent = show === osm ? "TOPO MAP" : "STREET MAP";
+};
+
+/* ---------- state ---------- */
+let mode = "wind";     // the layer that is edited, a key of "layers"
+let selected = null;   // the item (not its shape) being edited, always of the layer "mode"
+let before = null;     // copy of its values before the change that is going on, null if none
+let adding = false, online = false;
+
+/* ---------- arrows, drawn on one canvas because there are thousands ---------- */
+const canvas = L.canvas({ padding: 0.3, tolerance: 4 });
+const ArrowIcon = L.CircleMarker.extend({
+  initialize: function (arrow) {
+    this.item = arrow;
+    L.CircleMarker.prototype.initialize.call(this, [arrow.lat, arrow.lon], { renderer: canvas, radius: 10 });
+  },
+  _project: function () {
+    // real length, but never too small to see and click
+    const zoom = this._map.getZoom();
+    const real = this.item.km * 1000 / (40075016.686 * Math.cos(this.item.lat * Math.PI / 180) / Math.pow(2, zoom + 8));
+    this._radius = Math.max(real, clamp((zoom - 5) * 4, [6, 26])) / 2;
+    L.CircleMarker.prototype._project.call(this);
+  },
+  _updateBounds: function () {
+    const r = this._radius + 4;
+    this._pxBounds = L.bounds(this._point.subtract([r, r]), this._point.add([r, r]));
+  },
+  _updatePath: function () {
+    const ctx = canvas._ctx, r = this._radius, head = Math.min(r * 0.9, 22), w = Math.min(r * 0.28, 7);
+    if (!canvas._drawing || !canvas._bounds.intersects(this._pxBounds)) return;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.translate(this._point.x, this._point.y);
+    ctx.rotate(this.item.dir * Math.PI / 180);
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(w * 2.3, -r + head);
+    ctx.lineTo(w * 0.8, -r + head * 0.85);
+    ctx.lineTo(w * 0.8, r);
+    ctx.lineTo(-w * 0.8, r);
+    ctx.lineTo(-w * 0.8, -r + head * 0.85);
+    ctx.lineTo(-w * 2.3, -r + head);
+    ctx.closePath();
+    if (r > 6) {
+      ctx.lineJoin = "round";
+      ctx.lineWidth = this.item === selected ? 5 : 2.5;
+      ctx.strokeStyle = this.item === selected ? "#000" : "#fff";
+      ctx.stroke();
+    }
+    ctx.fillStyle = this.item === selected ? "#f0c84a" : this.item.by ? "#d03000" : "#0050ff";
+    ctx.fill();
+    ctx.restore();
+  },
+  _containsPoint: function (p) {
+    const a = this.item.dir * Math.PI / 180, d = L.point(Math.sin(a), -Math.cos(a)).multiplyBy(this._radius);
+    return L.LineUtil.pointToSegmentDistance(p, this._point.subtract(d), this._point.add(d)) <= 6;
+  }
+});
+
+/* ---------- takeoffs, landings and airfields: symbols of a fixed size, with the name when zoomed in ---------- */
+const PlaceIcon = L.CircleMarker.extend({
+  initialize: function (place, kind) {
+    this.item = place;
+    this.kind = kind;
+    L.CircleMarker.prototype.initialize.call(this, [place.lat, place.lon], { renderer: canvas, radius: 8 });
+  },
+  _project: function () {
+    const zoom = this._map.getZoom();
+    this._radius = clamp((zoom - 4) * 1.3, [3.5, 11]);
+    this._label = zoom >= 12 || this.item === selected ? this.item.name : "";
+    L.CircleMarker.prototype._project.call(this);
+  },
+  _updateBounds: function () {
+    const r = this._radius + 4, ctx = canvas._ctx;
+    let width = 0;
+    if (this._label && ctx) { ctx.font = "bold 12px Arial, sans-serif"; width = ctx.measureText(this._label).width + 10; }
+    this._pxBounds = L.bounds(this._point.subtract([r, r + 4]), this._point.add([r + width, r + 4]));
+  },
+  _updatePath: function () {
+    const ctx = canvas._ctx, r = this._radius, p = this._point;
+    if (!canvas._drawing || !canvas._bounds.intersects(this._pxBounds)) return;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.translate(p.x, p.y);
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    if (this.kind === "takeoff") { ctx.moveTo(0, -r); ctx.lineTo(r, r * 0.8); ctx.lineTo(-r, r * 0.8); ctx.closePath(); }
+    else if (this.kind === "landing") { ctx.moveTo(0, r); ctx.lineTo(r, -r * 0.8); ctx.lineTo(-r, -r * 0.8); ctx.closePath(); }
+    else ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.lineWidth = this.item === selected ? 5 : 2.5;
+    ctx.strokeStyle = this.item === selected ? "#000" : "#fff";
+    ctx.stroke();
+    ctx.fillStyle = this.item === selected ? "#f0c84a" : layers[this.kind].color;
+    ctx.fill();
+    if (this.kind === "airfield") {  // a runway
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = this.item === selected ? "#000" : "#fff";
+      ctx.fillRect(-r * 0.18, -r * 0.7, r * 0.36, r * 1.4);
+      ctx.rotate(-Math.PI / 4);
+    }
+    if (this._label) {
+      ctx.font = "bold 12px Arial, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#fff";
+      ctx.strokeText(this._label, r + 5, 0);
+      ctx.fillStyle = "#000";
+      ctx.fillText(this._label, r + 5, 0);
+    }
+    ctx.restore();
+  },
+  _containsPoint: function (p) { return p.distanceTo(this._point) <= this._radius + 3; }
+});
+
+/* ---------- the layers ---------- */
+function clicked(shape, kind) {  // can be clicked while another layer is edited
+  return shape.on("click", function (e) {
+    // arrows are everywhere: a click into an area has to reach the area
+    if (adding || (kind === "wind" && layers[mode].area)) return;
+    L.DomEvent.stopPropagation(e);
+    if (!PAGE.name) { if (kind !== "wind") popup(shape.item); return; }
+    if (mode !== kind) setMode(kind);
+    select(shape.item);
+  });
+}
+function popup(place) {  // for visitors, who don't get the panel
+  const box = document.createElement("div"), name = document.createElement("b"), comment = document.createElement("div");
+  name.textContent = place.name;
+  comment.textContent = place.comment || "";
+  comment.style.whiteSpace = "pre-line";
+  box.appendChild(name);
+  box.appendChild(comment);
+  L.popup().setLatLng([place.lat, place.lon]).setContent(box).openOn(map);
+}
+function placeLayer(kind, title, one, color, comment) {
+  return {
+    group: L.layerGroup(), shapes: {}, place: true, title: title, one: one, add: "ADD " + kind.toUpperCase(), color: color, comment: comment,
+    keys: ["id", "name", "lat", "lon", "comment"],
+    make: function (item) { return clicked(new PlaceIcon(item, kind), kind); },
+    draw: function (shape) { shape.setLatLng([shape.item.lat, shape.item.lon]); },
+    center: function (item) { return [item.lat, item.lon]; },
+    hint: "Click " + one + " to edit it. Pull the yellow dot to move it.",
+    addHint: "Click the place on the map. Esc to stop.",
+    count: function (n) { return n + " " + title.toLowerCase() + "."; }
+  };
+}
+function airspaceStyle(a) {
+  if (a === selected) return { color: "#000", weight: 3, opacity: 1, fillColor: "#f0c84a", fillOpacity: 0.35 };
+  // from the ground up: red, others blue
+  const color = a.low === 0 ? "#d00000" : "#4000d0";
+  return { color: color, weight: 1.5, opacity: 0.8, fillColor: color, fillOpacity: a.low === 0 ? 0.15 : 0.03 };
+}
+function areaShape(item, style) {
+  // not interactive: areas lie on top of each other, a click on the map lists all of them
+  const shape = L.polygon(item.points, Object.assign({ renderer: canvas, interactive: false }, style(item)));
+  shape.item = item;
+  shape.areaStyle = style;
+  return shape;
+}
+function drawArea(shape) { shape.setStyle(shape.areaStyle(shape.item)); shape.setLatLngs(shape.item.points); }
+function areaLayer(title, one, color, dash, comment) {
+  const style = function (a) {
+    return a === selected ? { color: "#000", weight: 3, opacity: 1, fillColor: "#f0c84a", fillOpacity: 0.45, dashArray: null }
+      : { color: color, weight: 2.5, opacity: 1, fillColor: color, fillOpacity: 0.3, dashArray: dash };
+  };
+  return {
+    area: true, group: L.layerGroup(), shapes: {}, title: title, one: one, add: "DRAW AREA", comment: comment,
+    keys: ["id", "name", "comment", "points"],
+    make: function (item) { return areaShape(item, style); },
+    draw: drawArea,
+    center: function (item) { return L.latLngBounds(item.points).getCenter(); },
+    hint: "Click into an area to edit it.",
+    addHint: AREA_HINT,
+    count: function (n) { return n + (n === 1 ? " area." : " areas."); }
+  };
+}
+const AREA_HINT = "Click the corners one after the other. Click the first corner again or FINISH to close it. Backspace: one corner back, Esc: cancel.";
+const layers = {
+  wind: {
+    group: L.layerGroup(), shapes: {}, title: "VALLEY WIND", one: "an arrow", add: "ADD ARROW",
+    keys: ["id", "lat", "lon", "dir", "km"],
+    make: function (item) { return clicked(new ArrowIcon(item), "wind"); },
+    draw: function (shape) { shape.setLatLng([shape.item.lat, shape.item.lon]); },  // projects and draws again
+    center: function (item) { return [item.lat, item.lon]; },
+    hint: "Click an arrow to edit it. Yellow dot: move, white dot: turn.",
+    addHint: "Press at the start of the arrow, pull in wind direction and let go. Longer = stronger wind. Esc to stop.",
+    count: function (n) { return n + " arrows. Red: changed by players."; }
+  },
+  airspace: {
+    area: true, group: L.layerGroup(), shapes: {}, title: "AIRSPACES", comment: "Comments, e.g. who to call to get it opened", one: "an airspace", add: "DRAW AIRSPACE",
+    keys: ["id", "name", "low", "up", "comment", "points"],
+    make: function (item) { return areaShape(item, airspaceStyle); },
+    draw: drawArea,
+    center: function (item) { return L.latLngBounds(item.points).getCenter(); },
+    hint: "Click into an airspace to edit it. The shape can only be changed for airspaces drawn by players.",
+    addHint: AREA_HINT,
+    count: function (n) { return n + " airspaces. Red: from the ground up."; }
+  },
+  takeoff: placeLayer("takeoff", "PG TAKEOFFS", "a takeoff", "#008a2e", "Comments, e.g. wind directions, rules, dangers"),
+  landing: placeLayer("landing", "PG LANDINGS", "a landing", "#e07000", "Comments, e.g. traffic pattern, power lines"),
+  airfield: placeLayer("airfield", "AIRFIELDS", "an airfield", "#303030", "Comments, e.g. frequency, runway"),
+  turbulence: areaLayer("TURBULENCE", "a turbulent area", "#e000a0", "7 5", "Comments, e.g. in which wind it gets dangerous, lee side, rotor"),
+  convergence: areaLayer("CONVERGENCE", "a convergence", "#009aa6", null, "Comments, e.g. which valley winds meet here, at what time")
+};
+const kinds = Object.keys(layers);
+function shapeOf(item) { return layers[mode].shapes[item.id]; }
+function refresh(item) { const shape = shapeOf(item); if (shape) layers[mode].draw(shape); }
+
+function show(kind, item) {
+  const layer = layers[kind], old = layer.shapes[item.id];
+  if (old) {
+    Object.assign(old.item, item);  // same object, so that "selected" stays valid
+    if (map.hasLayer(old)) layer.draw(old);
+  } else {
+    layer.shapes[item.id] = layer.make(item).addTo(layer.group);
+    if (layer.area && map.hasLayer(layer.group)) layer.shapes[item.id].bringToBack();
+  }
+}
+function remove(kind, id) {
+  const layer = layers[kind];
+  if (!layer.shapes[id]) return;
+  if (kind === mode && selected && selected.id === id) { before = null; select(null); }
+  layer.group.removeLayer(layer.shapes[id]);
+  delete layer.shapes[id];
+}
+function count() { el("count").textContent = layers[mode].count(Object.keys(layers[mode].shapes).length); }
+
+function setMode(kind) {
+  setAdding(false);
+  select(null);
+  listHere(null);
+  mode = kind;
+  layers[kind].wanted = true;  // stays on the map until its box is unticked
+  kinds.forEach(function (k) {
+    layers[k].button.className = k === kind ? "active" : "";
+    layers[k].check.checked = layers[k].wanted;
+    layers[k].check.disabled = k === kind;  // the layer that is edited is always shown
+  });
+  showLayers();
+  setAdding(false);
+  count();
+}
+function showLayers() {
+  kinds.forEach(function (k) { map[layers[k].check.checked ? "addLayer" : "removeLayer"](layers[k].group); });
+  // areas below the symbols, and drawn again because they may have changed while they were hidden
+  ["turbulence", "convergence", "airspace"].forEach(function (k) {  // airspaces are the lowest
+    if (map.hasLayer(layers[k].group)) Object.keys(layers[k].shapes).forEach(function (id) {
+      layers[k].draw(layers[k].shapes[id]);
+      layers[k].shapes[id].bringToBack();
+    });
+  });
+  listAgain();
+}
+kinds.forEach(function (k) {
+  const line = document.createElement("div"), check = document.createElement("input"), button = document.createElement("button");
+  check.type = "checkbox";
+  check.title = "Show on the map";
+  button.textContent = layers[k].title;
+  button.title = "Show and edit";
+  line.appendChild(check);
+  line.appendChild(button);
+  el("layers").appendChild(line);
+  layers[k].check = check;
+  layers[k].button = button;
+  layers[k].wanted = k !== "airspace" && k !== "wind";  // shown at the start, with the layer that is edited
+  check.onchange = function () { layers[k].wanted = check.checked; showLayers(); };
+  button.onclick = function () { setMode(k); };
+});
+
+/* ---------- editing ---------- */
+function between(tail, tip) {  // values of an arrow from tail to tip
+  const lat = (tail.lat + tip.lat) / 2, lon = (tail.lng + tip.lng) / 2;
+  const east = (tip.lng - tail.lng) * KM_LON * Math.cos(lat * Math.PI / 180), north = (tip.lat - tail.lat) * KM_LAT;
+  return { lat: lat, lon: lon, dir: (Math.atan2(east, north) * 180 / Math.PI + 360) % 360,
+           km: clamp(Math.sqrt(east * east + north * north), KM_RANGE) };
+}
+function copy(item) {
+  const c = {};
+  layers[mode].keys.forEach(function (k) { c[k] = item[k]; });
+  return clone(c);
+}
+function begin() { if (!before && selected) before = copy(selected); }
+function finish() {
+  const old = before;
+  before = null;
+  if (!old || !selected) return;
+  if (JSON.stringify(old) !== JSON.stringify(copy(selected))) edit("set", copy(selected), old);
+}
+
+const dot = function (cls, size) {
+  return L.marker([0, 0], { draggable: true, icon: L.divIcon({ className: "handle " + cls, iconSize: [size, size] }) });
+};
+const moveHandle = dot("move", 18), turnHandle = dot("turn", 18);
+const corners = L.layerGroup().addTo(map);
+
+function handles(except) {
+  corners.clearLayers();
+  if (!selected || layers[mode].area) moveHandle.remove();
+  if (!selected || mode !== "wind") turnHandle.remove();
+  if (!selected) return;
+  if (layers[mode].area) { if (!selected.fixed) cornerHandles(); return; }
+  if (except !== moveHandle) moveHandle.setLatLng([selected.lat, selected.lon]).addTo(map);
+  if (mode !== "wind") return;
+  // the turn handle sits on the tip that is drawn, which is longer than the real one when zoomed out
+  const r = shapeOf(selected)._radius, a = selected.dir * Math.PI / 180, middle = map.latLngToLayerPoint([selected.lat, selected.lon]);
+  if (except !== turnHandle) turnHandle.setLatLng(map.layerPointToLatLng(middle.add([Math.sin(a) * (r + 16), -Math.cos(a) * (r + 16)]))).addTo(map);
+}
+function cornerHandles() {
+  const points = selected.points, visible = map.getBounds().pad(0.2);
+  points.forEach(function (p, i) {
+    if (visible.contains(p)) {
+      const corner = dot("corner", 16).setLatLng(p).addTo(corners);
+      pullCorner(corner, i, false);
+      corner.on("dblclick contextmenu", function () { removeCorner(i); });
+    }
+    const q = points[(i + 1) % points.length], middle = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const far = map.latLngToLayerPoint(p).distanceTo(map.latLngToLayerPoint(q)) > 40;
+    if (far && visible.contains(middle) && points.length < MAX_POINTS) pullCorner(dot("between", 12).setLatLng(middle).addTo(corners), i + 1, true);
+  });
+}
+function pullCorner(marker, i, isNew) {
+  marker.on("dragstart", function () {
+    begin();
+    if (isNew) selected.points.splice(i, 0, [this.getLatLng().lat, this.getLatLng().lng]);
+  }).on("drag", function () {
+    const p = this.getLatLng();
+    selected.points[i] = [clamp(p.lat, LAT), clamp(p.lng, LON)];
+    refresh(selected);
+  }).on("dragend", function () { finish(); handles(); });
+}
+function removeCorner(i) {
+  if (selected.points.length <= 3) return note("At least 3 corners are needed");
+  begin();
+  selected.points.splice(i, 1);
+  refresh(selected);
+  finish();
+  handles();
+}
+
+function fill(id, value) { if (document.activeElement !== el(id)) el(id).value = value; }  // don't overwrite what is being typed
+function panel() {
+  el("selected").hidden = !selected;
+  el("selected_wind").hidden = !selected || mode !== "wind";
+  el("selected_named").hidden = !selected || mode === "wind";
+  el("altitudes").hidden = mode !== "airspace";
+  el("turnover").hidden = mode !== "takeoff" && mode !== "landing";
+  if (!selected) return;
+  if (mode === "wind") {
+    const names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+    el("dir").value = Math.round(selected.dir) % 360;
+    el("dirtext").textContent = names[Math.round(selected.dir / 45) % 8] + " (" + Math.round(selected.dir) % 360 + "°)";
+    el("km").value = selected.km;
+    el("kmtext").textContent = percent(selected.km) + " %";
+  } else {
+    fill("name", selected.name);
+    if (mode === "airspace") { fill("low", selected.low); fill("up", selected.up); }
+    fill("comment", selected.comment || "");
+    el("comment").placeholder = layers[mode].comment;
+    el("turnover").textContent = mode === "takeoff" ? "THIS IS A LANDING" : "THIS IS A TAKEOFF";
+  }
+  el("delete").hidden = !!selected.fixed;
+  el("changedby").textContent = selected.by ? "Last change: " + selected.by + ", " + new Date(selected.at * 1000).toLocaleString() : "Original data";
+}
+function select(item) {
+  if (document.activeElement && /^(name|low|up|comment)$/.test(document.activeElement.id)) document.activeElement.blur();  // saves what was typed
+  finish();
+  const old = selected;
+  selected = item;
+  if (old) refresh(old);
+  if (selected) { if (!layers[mode].area && map.hasLayer(shapeOf(selected))) shapeOf(selected).bringToFront(); refresh(selected); }
+  handles();
+  panel();
+  markHere();
+  if (selected && layers[mode].area) {
+    note(selected.fixed ? "Original airspace: name, altitudes and comments can be changed, the shape is fixed."
+      : "Pull a yellow dot to move it, a white dot to add a corner. Double click a yellow dot to remove it.");
+  } else if (old && layers[mode].area && !adding) note(PAGE.name ? layers[mode].hint : "");
+}
+function changed(except) { refresh(selected); handles(except); panel(); }
+
+moveHandle.on("dragstart", begin).on("dragend", function () { finish(); handles(); }).on("drag", function () {
+  const p = this.getLatLng();
+  selected.lat = clamp(p.lat, LAT);
+  selected.lon = clamp(p.lng, LON);
+  changed(moveHandle);
+});
+turnHandle.on("dragstart", begin).on("dragend", function () { finish(); handles(); }).on("drag", function () {
+  const d = map.latLngToLayerPoint(this.getLatLng()).subtract(map.latLngToLayerPoint([selected.lat, selected.lon]));
+  selected.dir = Math.round((Math.atan2(d.x, -d.y) * 180 / Math.PI + 360) % 360 * 10) / 10 % 360;
+  changed(turnHandle);
+});
+map.on("moveend", function () { handles(); });  // not zoomend: the arrows get their new size there
+el("dir").oninput = function () { begin(); selected.dir = Number(this.value); changed(); };
+el("km").oninput = function () { begin(); selected.km = Number(this.value); changed(); };
+el("dir").onchange = el("km").onchange = finish;
+
+el("name").onchange = el("low").onchange = el("up").onchange = el("comment").onchange = function () {
+  if (!selected) return;
+  const name = el("name").value.trim(), area = mode === "airspace";
+  const low = Math.round(Number(el("low").value)), up = Math.round(Number(el("up").value));
+  // low and up are changed one after the other, so a wrong pair stays in the fields until it fits
+  if (!name) return note("It needs a name");
+  if (area && (!el("low").value || !el("up").value || low < 0 || up > MAX_ALTITUDE)) return note("Altitudes go from 0 to " + MAX_ALTITUDE + " m");
+  if (area && low >= up) return note("Not saved: the top must be above the bottom");
+  note("");
+  begin();
+  selected.name = name;
+  if (area) { selected.low = low; selected.up = up; }
+  selected.comment = el("comment").value.trim();
+  refresh(selected);
+  finish();
+  listAgain();
+};
+el("name").onkeydown = el("low").onkeydown = el("up").onkeydown = function (e) { if (e.key === "Enter") this.blur(); };
+el("turnover").onclick = function () {  // takeoff <-> landing: added there, then deleted here
+  if (!selected) return;
+  const values = copy(selected), from = mode, to = mode === "takeoff" ? "landing" : "takeoff";
+  if (/^Not checked: could also be/.test(values.comment)) values.comment = "";
+  if (send(to, "add", values, { old: null, then: function () { send(from, "delete", { id: values.id }, { old: values }); } })) setMode(to);
+};
+el("delete").onclick = function () { if (selected) edit("delete", { id: selected.id }, copy(selected)); };
+
+/* ---------- areas (airspaces, turbulence, convergence) at the clicked place ---------- */
+let herePlace = null;
+function contains(points, p) {
+  let within = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a[0] > p.lat) !== (b[0] > p.lat) && p.lng < (b[1] - a[1]) * (p.lat - a[0]) / (b[0] - a[0]) + a[1]) within = !within;
+  }
+  return within;
+}
+function listHere(place) {  // lists all that are shown, returns those of the layer that is edited, airspaces highest first
+  herePlace = place;
+  const box = el("here"), found = [];
+  box.textContent = "";
+  if (!place) return [];
+  kinds.forEach(function (k) {
+    const shapes = layers[k].shapes;
+    if (layers[k].area && map.hasLayer(layers[k].group)) Object.keys(shapes).forEach(function (id) {
+      if (contains(shapes[id].item.points, place)) found.push({ kind: k, item: shapes[id].item });
+    });
+  });
+  found.sort(function (a, b) { return a.kind === b.kind && a.kind === "airspace" ? b.item.low - a.item.low || b.item.up - a.item.up : kinds.indexOf(a.kind) - kinds.indexOf(b.kind); });
+  found.forEach(function (f) {
+    const a = f.item, line = document.createElement("div"), range = document.createElement("span");
+    range.textContent = f.kind === "airspace" ? a.low + " - " + a.up + " m" : layers[f.kind].title.toLowerCase();
+    line.appendChild(range);
+    line.appendChild(document.createTextNode(a.name));  // text: names can contain anything
+    if (a.comment) {
+      const comment = document.createElement("p");
+      comment.textContent = a.comment;
+      line.appendChild(comment);
+    }
+    line.item = a;
+    if (PAGE.name) line.onclick = function () {
+      if (mode !== f.kind) { setMode(f.kind); listHere(place); }
+      select(a);
+    };
+    box.appendChild(line);
+  });
+  markHere();
+  return found.filter(function (f) { return f.kind === mode; }).map(function (f) { return f.item; });
+}
+function listAgain() { if (herePlace) listHere(herePlace); }
+function markHere() {
+  [].forEach.call(el("here").children, function (line) { line.className = line.item === selected ? "active" : ""; });
+}
+
+/* ---------- adding ---------- */
+let last = { dir: 270, km: FULL_KM }, start = null;     // arrow: a plain click repeats the last one
+let lastAirspace = { low: 0, up: 3000 }, outline = [];  // areas: corners so far
+const preview = L.polyline([], { color: "#000", weight: 4, interactive: false });
+const outlineLine = L.polyline([], { color: "#000", weight: 3, dashArray: "6 6", interactive: false });
+const firstCorner = L.marker([0, 0], { icon: L.divIcon({ className: "handle", iconSize: [18, 18] }) });
+firstCorner.on("click", function () { closeOutline(); });
+
+function setAdding(on) {
+  adding = on;
+  start = null;
+  outline = [];
+  preview.remove();
+  drawOutline();
+  if (on) { select(null); listHere(null); }
+  el("add").textContent = layers[mode].add;
+  el("add").className = on ? "active" : "";
+  L.DomUtil[on ? "addClass" : "removeClass"](el("map"), "adding");
+  // arrows are pulled, so the map must stay; areas are clicked, so it can be moved while drawing
+  map.dragging[on && mode === "wind" ? "disable" : "enable"]();
+  map.doubleClickZoom[on ? "disable" : "enable"]();
+  note(!PAGE.name ? "" : on ? layers[mode].addHint : layers[mode].hint);
+}
+el("add").onclick = function () { setAdding(!adding); };
+
+function drawOutline(mouse) {
+  if (!outline.length) { outlineLine.remove(); firstCorner.remove(); }
+  else {
+    outlineLine.setLatLngs(mouse ? outline.concat([mouse]) : outline).addTo(map);
+    firstCorner.setLatLng(outline[0]).addTo(map);
+  }
+  el("finish").hidden = outline.length < 3;
+}
+function addCorner(p) {
+  if (!inside(p)) return note("Outside the map area");
+  const previous = outline[outline.length - 1];
+  // the second click of a double click
+  if (previous && map.latLngToLayerPoint(previous).distanceTo(map.latLngToLayerPoint(p)) < 5) return;
+  if (outline.length < MAX_POINTS) outline.push(p);
+  drawOutline();
+}
+function closeOutline() {
+  if (outline.length < 3) return note("At least 3 corners are needed");
+  const item = { name: "New " + mode, comment: "", points: outline.map(function (p) { return [p.lat, p.lng]; }) };
+  if (mode === "airspace") Object.assign(item, lastAirspace);
+  setAdding(false);
+  edit("add", item, null);  // selected when the server has saved it
+}
+el("finish").onclick = closeOutline;
+
+map.on("mousedown", function (e) { if (adding && mode === "wind") start = e; });
+map.on("mousemove", function (e) {
+  if (start) preview.setLatLngs([start.latlng, e.latlng]).addTo(map);
+  if (outline.length) drawOutline(e.latlng);
+});
+map.on("mouseup", function (e) {
+  if (!start) return;
+  const from = start;
+  start = null;
+  preview.remove();
+  const pulled = from.containerPoint.distanceTo(e.containerPoint) > 8;
+  const arrow = pulled ? between(from.latlng, e.latlng) : { lat: e.latlng.lat, lon: e.latlng.lng, dir: last.dir, km: last.km };
+  if (!inside({ lat: arrow.lat, lng: arrow.lon })) return note("Outside the map area");
+  last = { dir: arrow.dir, km: arrow.km };
+  edit("add", arrow, null);
+});
+map.on("click", function (e) {
+  if (adding) {
+    if (layers[mode].area) addCorner(e.latlng);
+    else if (layers[mode].place) {
+      if (!inside(e.latlng)) return note("Outside the map area");
+      const place = { name: "New " + mode, lat: e.latlng.lat, lon: e.latlng.lng, comment: "" };
+      setAdding(false);
+      edit("add", place, null);  // selected when the server has saved it
+    }
+    return;
+  }
+  const found = listHere(e.latlng);
+  if (!layers[mode].area) { select(null); return; }
+  // the first click selects the lowest one, more clicks at the same place go up
+  const next = found.length ? found[(found.indexOf(selected) + found.length * 2 - 1) % found.length] : null;
+  select(PAGE.name ? (found.indexOf(selected) < 0 ? found[found.length - 1] || null : next) : null);
+});
+document.addEventListener("keydown", function (e) {
+  if (/^(text|password|number|textarea)$/.test(e.target.type || "")) return;
+  if (e.key === "Escape") { setAdding(false); select(null); }
+  if (e.key === "Enter" && outline.length) { e.preventDefault(); closeOutline(); }
+  if (e.key === "Backspace" && outline.length) { e.preventDefault(); outline.pop(); drawOutline(); }
+  if (e.key === "Delete" && selected && !selected.fixed) el("delete").click();
+  if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
+});
+
+/* ---------- undo: only own changes ---------- */
+let undos = [];        // {layer, action, item} that takes a change back
+function undo() {
+  if (!online || !undos.length) return;
+  const u = undos.pop();
+  undoButton();
+  if (u.layer !== mode) setMode(u.layer);
+  if (u.action !== "add" && !layers[u.layer].shapes[u.item.id]) return note("Somebody deleted it already");
+  send(u.layer, u.action, u.item, { undo: true, oldId: u.item.id });
+}
+function undoButton() { el("undo").disabled = !undos.length || !online; }
+el("undo").onclick = undo;
+
+/* ---------- server ---------- */
+let ws = null, req = 0, waiting = {};
+function send(layer, action, item, info) {
+  if (!online) { note("Not connected, change not saved"); return false; }
+  req += 1;
+  waiting[req] = Object.assign({ layer: layer, action: action }, info);
+  ws.send(JSON.stringify({ layer: layer, action: action, item: item, req: req }));
+  return true;
+}
+function edit(action, item, old) {
+  if (!send(mode, action, item, { old: old }) && action === "set") { Object.assign(selected, old); changed(); }
+}
+function note(text) { el("hint").textContent = text; }
+
+function log(message) {
+  const layer = layers[message.layer], line = document.createElement("div");
+  line.textContent = message.by + { add: " added ", set: " changed ", "delete": " deleted " }[message.type] + (message.item.name || layer.one);
+  if (message.type === "delete") line.className = "gone";
+  else line.onclick = function () {
+    const shape = layer.shapes[message.item.id];
+    if (!shape) return;
+    if (mode !== message.layer) setMode(message.layer);
+    if (layer.area) map.fitBounds(L.latLngBounds(shape.item.points), { maxZoom: 12 });
+    else map.setView(layer.center(shape.item), Math.max(map.getZoom(), 12));
+    if (PAGE.name && layer.place) select(shape.item);
+  };
+  el("changes").insertBefore(line, el("changes").firstChild);
+  while (el("changes").children.length > 8) el("changes").removeChild(el("changes").lastChild);
+}
+
+function done(message) {  // own edit was saved
+  const info = waiting[message.req], item = message.item;
+  delete waiting[message.req];
+  if (!info) return;
+  if (info.then) info.then();
+  if (info.undo) {
+    // a deleted item comes back with a new id: older undo steps have to follow it
+    if (info.action === "add") undos.forEach(function (u) { if (u.layer === info.layer && u.item.id === info.oldId) u.item.id = item.id; });
+  } else {
+    undos.push(info.action === "add" ? { layer: info.layer, action: "delete", item: { id: item.id } }
+      : { layer: info.layer, action: info.action === "delete" ? "add" : "set", item: info.old });
+    if (undos.length > 100) undos.shift();
+  }
+  undoButton();
+}
+
+function receive(message) {
+  if (message.type === "all") {
+    const keep = selected && selected.id;
+    before = null;
+    select(null);
+    online = true;
+    waiting = {};
+    kinds.forEach(function (kind) {
+      Object.keys(layers[kind].shapes).forEach(function (id) { remove(kind, id); });
+      message.layers[kind].forEach(function (item) { show(kind, item); });
+    });
+    if (!message.name) PAGE.name = "";
+    document.body.className = "";
+    el("status").textContent = message.name ? "Logged in as " + message.name + "." : "Viewing.";
+    el("login").hidden = !!message.name;
+    el("tools").hidden = !message.name;
+    if (!adding) setMode(mode);
+    if (keep && layers[mode].shapes[keep]) select(layers[mode].shapes[keep].item);
+    undoButton();
+  } else if (message.type === "users") {
+    el("users").textContent = message.pages < 2 ? "" : message.pages + " people here" + (message.names.length ? ": " + message.names.join(", ") : "");
+  } else if (message.type === "refused") {
+    const info = waiting[message.req];
+    delete waiting[message.req];
+    if (info && info.action === "set" && info.old && layers[info.layer].shapes[info.old.id]) show(info.layer, info.old);
+    if (selected) changed();
+    note("The change was not saved. Maybe somebody deleted it.");
+  } else if (message.type === "delete") {
+    const gone = layers[message.layer].shapes[message.item.id];
+    remove(message.layer, message.item.id);
+    log(gone ? Object.assign({}, message, { item: gone.item }) : message);  // with the name
+    done(message);
+    listAgain();
+    count();
+  } else {
+    const kind = message.layer, id = message.item.id, mine = kind === mode && selected && selected.id === id;
+    if (mine && before) before = copy(message.item);  // I am pulling this one: keep my position, but undo goes back to the new values
+    else {
+      show(kind, message.item);
+      if (mine) changed();
+    }
+    log(message);
+    const own = message.req && waiting[message.req];
+    done(message);
+    if (layers[kind].area) listAgain();
+    if (kind === "airspace") { if (own) lastAirspace = { low: message.item.low, up: message.item.up }; }
+    if (own && own.action === "add" && !adding && kind === mode) {
+      select(layers[kind].shapes[id].item);
+      if (kind !== "wind" && !own.undo && !own.then) { el("name").focus(); el("name").select(); }
+    }
+    count();
+  }
+}
+
+function connect() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/mapeditor/ws");
+  ws.onopen = function () { ws.send(JSON.stringify({ token: PAGE.token })); };
+  ws.onmessage = function (e) { receive(JSON.parse(e.data)); };
+  ws.onclose = function () {
+    online = false;
+    document.body.className = "offline";
+    el("status").textContent = "Connection lost, trying again...";
+    undoButton();
+    setTimeout(connect, 2000);
+  };
+}
+
+el("login").onsubmit = function (e) {
+  e.preventDefault();
+  fetch("/pw", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: el("usr").value, pw: el("pw").value }) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (r.message === "CORRECT") location.replace("/mapeditor?t=" + encodeURIComponent(r.data.token));
+      else el("loginmsg").textContent = "Wrong username or password";
+    })
+    .catch(function () { el("loginmsg").textContent = "No answer from the server"; });
+};
+setMode("wind");
+connect();
+</script>
+</body>
+</html>

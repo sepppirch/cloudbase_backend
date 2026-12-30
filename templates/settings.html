@@ -43,6 +43,10 @@
         <div class="pglabel"><label><input type="checkbox" id="set_valleywind" onchange="settingsChanged()"> VALLEY WIND</label></div>
     </div>
     <div class="pgrow">
+        <input type="button" value="UPDATE VALLEY WIND" onclick="updateValleyWind();" />
+        <div class="pghint" id="valleyWindStatus">Gets the arrows the players edit on /mapeditor</div>
+    </div>
+    <div class="pgrow">
         <div class="pglabel"><span>WIND COUNT</span></div>
         <input type="number" id="set_windcount" step="1" style="width: 90%;" oninput="settingsChanged()">
         <div class="pghint">windcount</div>
@@ -222,6 +226,17 @@ function showCustomColor() {
     }
     document.getElementById("set_customcolorCode").innerText = getCustomColor();
 }
+
+// Only on the server, not in UI/taskcreator.html: ue4("updateValleyWind", { "server": "https://..." })
+// -> UpdateValleyWind node in Unreal, which answers with ue.interface.valleyWindUpdated({ "message": "..." })
+function updateValleyWind() {
+    document.getElementById("valleyWindStatus").textContent = "Updating...";
+    ue4("updateValleyWind", { "server": window.location.protocol + "//" + window.location.host });
+}
+ue.interface.valleyWindUpdated = function (data) {
+    if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { data = { "message": data }; } }
+    document.getElementById("valleyWindStatus").textContent = data.message;
+};
 
 // Acts immediately, without APPLY / SAVE: ue4("customcolor", { "customcolor": "0532" })
 function customColorChanged() {

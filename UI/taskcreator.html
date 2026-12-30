@@ -1981,7 +1981,7 @@ Add a short discription of the weather conditions - will be shown in pre flight 
     mapToggle.addTo(map);
 
     // Playable area of the map: takeoff and cylinders must be inside it
-    var PLAYABLE_BOUNDS = L.latLngBounds([47.5445, 12.3573], [46.7686, 13.9495]); // top left, bottom right
+    var PLAYABLE_BOUNDS = L.latLngBounds([47.566, 12.480], [46.978, 13.641]); // top left, bottom right
     L.rectangle(PLAYABLE_BOUNDS, { color: "#ff0000", weight: 2, dashArray: "8 6", fill: false, interactive: false }).addTo(map);
 
     function insidePlayableArea(latlng) {
